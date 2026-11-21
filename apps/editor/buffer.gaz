@@ -93,19 +93,37 @@ pub kind Buffer {
     #last_row = 0;
     /* The display column moving up and down tries to keep, set by the first such move */
     #goal = null;
+    /*
+     * What ends a line: "\r\n" when the text it was made from had one, so a file saves with the
+     * line breaks it was opened with.
+     * ponytail: a file mixing the two saves with one; keep each line's own if that bites
+     */
+    #line_break;
 
     /**
      * A buffer holding $text, the cursor at its start
      */
     pub fn _(string $text = "") {
+        #line_break = contains($text, "\r\n") ? "\r\n" : "\n";
         #lines = split(replace($text, "\r\n", "\n"), "\n");
     }
 
     /**
-     * The whole text, the lines joined by line breaks
+     * The whole text, the lines joined by the line breaks it was made with
      */
     pub fn text(): string {
-        return join(#lines, "\n");
+        return join(#lines, #line_break);
+    }
+
+    /**
+     * How many lines the text has, not counting the empty one after a last line break
+     */
+    pub fn line_count(): int {
+        $count = len(#lines);
+        if ($count > 1 && last(#lines) == "") {
+            return $count - 1;
+        }
+        return $count;
     }
 
     /**

@@ -31,8 +31,8 @@ fn look(Editor $editor, int $cols = 120, int $rows = 5): tui::Screen {
     return $screen;
 }
 
-expect("an error is read with its line", problem_in("Error: Unexpected ';' at /x/a.gaz:3\n"), Problem(3, "Unexpected ';'"));
-expect("piped source's error has no line to go to", problem_in("Error: oops"), Problem(0, "oops"));
+expect("an error is read with its file and line", problem_in("Error: Unexpected ';' at /x/a.gaz:3\n"), Problem("/x/a.gaz", 3, "Unexpected ';'"));
+expect("piped source's error has no line to go to", problem_in("Error: oops"), Problem("", 0, "oops"));
 
 $dir = fs::temp_dir("editor-test");
 $path = $dir .. "/a.gaz";
@@ -47,7 +47,7 @@ expect("the status line names the file and marks it changed", contains($screen.l
 
 press($editor, "ctrl+s");
 expect("saving writes the file", read_file($path), "fn f() {\n    echo 1 +;\n}");
-expect("and asks the compiler about it", $editor.problem, Problem(2, "Unexpected ';'"));
+expect("and asks the compiler about it", $editor.problem, Problem($path, 2, "Unexpected ';'"));
 expect("the line it names is marked", look($editor).cell(1, 2).style.spec, "bold red");
 press($editor, "ctrl+g");
 expect("ctrl+g goes there", $editor.buffer.row, 1);
@@ -61,6 +61,16 @@ expect("with unsaved changes the first ctrl+q only warns", press($editor, "ctrl+
 expect("and a second quits", press($editor, "ctrl+q"), "quit");
 press($editor, "ctrl+q left");
 expect("any key between them starts the warning over", press($editor, "ctrl+q"), null);
+
+write_file($dir .. "/broken.gaz", "fn f() {\n    echo 1 +;\n}\n");
+$main = Editor::open($dir .. "/main.gaz");
+press($main, '"import \"./broken.gaz\";" enter "echo 2;" ctrl+s');
+// The compiler names an imported file by its real path, which a temporary directory's needn't be
+expect("an error in an imported file is that file's", [ends_with($main.problem.file, "/broken.gaz"), $main.problem.line], [true, 2]);
+expect("so no line of this one is marked", look($main).cell(1, 2).style.spec, "dim");
+expect("and the status line says where it is", contains(shown(look($main, 300))[4], "broken.gaz:2)"), true);
+press($main, "ctrl+g");
+expect("and ctrl+g doesn't go to this file's line 1", [$main.buffer.row, $main.note], [1, "No error to go to"]);
 
 $numbered = [];
 for ($n = 1; $n <= 50; $n++) {

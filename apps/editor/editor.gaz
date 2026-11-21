@@ -40,16 +40,38 @@ const STATUS_STYLE = "inverse";
 const HELP = "ctrl+s save  ctrl+q quit  ctrl+z undo  ctrl+y redo  ctrl+g go to the error";
 
 /**
- * Where the compiler last said the file is wrong: the line (from 1, or 0 when it named none)
- * and what it said
+ * Where the compiler last said the file is wrong: the file it named (as the compiler shows it:
+ * the file it was given as given, an imported one relative to where it ran), the line (from 1),
+ * and what it said; "" and 0 when it named no place
  */
 pub readonly kind Problem {
-    pub fn _(pub int #line, pub string #message);
+    pub fn _(pub string #file, pub int #line, pub string #message);
+
+    /**
+     * Whether it is at a line of the file at $path, as the compiler was given it
+     */
+    pub fn is_in(string $path): bool {
+        return #file == $path && #line > 0;
+    }
+
+    /**
+     * Where it is, for the status line: the line in the file at $path, or the file and line
+     * elsewhere (an error in a file it imports), or nothing
+     */
+    pub fn place(string $path): string {
+        if (#is_in($path)) {
+            return " (line " .. #line .. ", ctrl+g)";
+        }
+        if (#file == "") {
+            return "";
+        }
+        return " (" .. #file .. ":" .. #line .. ")";
+    }
 }
 
 /**
  * The compiler's first error in what `gaz -c` wrote to standard error, as a Problem:
- * "Error: Unexpected ';' at file.gaz:3" is Problem(3, "Unexpected ';'")
+ * "Error: Unexpected ';' at file.gaz:3" is Problem("file.gaz", 3, "Unexpected ';'")
  */
 pub fn problem_in(string $stderr): Problem {
     $first = split(trim($stderr), "\n")[0];
@@ -58,15 +80,15 @@ pub fn problem_in(string $stderr): Problem {
     }
     $at = last_index_of($first, " at ");
     if ($at == null) {
-        return Problem(0, $first);
+        return Problem("", 0, $first);
     }
     $place = slice($first, $at + len(" at "));
     $colon = last_index_of($place, ":");
     $line = $colon == null ? null : to_int(slice($place, $colon + 1), null);
     if ($line == null) {
-        return Problem(0, $first);
+        return Problem("", 0, $first);
     }
-    return Problem($line, slice($first, 0, $at));
+    return Problem(slice($place, 0, $colon), $line, slice($first, 0, $at));
 }
 
 // Where $needle last starts in $text, or null
@@ -94,8 +116,9 @@ pub kind Editor {
     pub ?Problem #problem = null;
     /* Whether ctrl+q has been pressed once over unsaved changes */
     #quitting = false;
-    /* The highlighted lines, and the buffer's version they are of */
+    /* The highlighted lines (a Highlighter for GazLang), and the buffer's version they are of */
     #pieces = [];
+    ?highlight::Highlighter #highlighter = null;
     #highlighted = -1;
 
     /**
@@ -186,9 +209,14 @@ pub kind Editor {
             return null;
         }
         #buffer.mark_saved();
-        $count = len(#buffer.lines);
-        #note = "Saved " .. $count .. ($count == 1 ? " line" : " lines");
+        $count = #buffer.line_count();
+        $noun = $count == 1 ? " line" : " lines";
+        #note = "Saved " .. $count .. $noun;
         #check();
+        // What the compiler found is what the status line says, not that the file was saved
+        if (#problem != null) {
+            #note = "";
+        }
     }
 
     /* What the compiler says about the file as saved, when it is GazLang */
@@ -204,7 +232,7 @@ pub kind Editor {
     }
 
     fn go_to_problem(): null {
-        if (#problem == null || #problem.line == 0) {
+        if (#problem == null || !#problem.is_in(#path)) {
             #note = "No error to go to";
             return null;
         }
@@ -252,9 +280,9 @@ pub kind Editor {
     }
 
     fn draw_number(tui::Screen $screen, tui::Rect $line, int $row, int $digits): null {
-        $is_problem = #problem != null && #problem.line == $row + 1;
-        $number = to_string($row + 1);
-        tui::label($screen, $line.split_left($digits)[0], $number, $is_problem ? PROBLEM_STYLE : NUMBER_STYLE, "right");
+        $is_problem = #problem != null && #problem.is_in(#path) && #problem.line == $row + 1;
+        $style = $is_problem ? PROBLEM_STYLE : NUMBER_STYLE;
+        tui::label($screen, $line.split_left($digits)[0], to_string($row + 1), $style, "right");
     }
 
     /* Line $row of the text, on row $n of $pane, its pieces each in its colour */
@@ -268,16 +296,29 @@ pub kind Editor {
     }
 
     /*
-     * The highlighted pieces of line $row; the whole text is highlighted again when it has changed.
-     * ponytail: that costs ~150ms a keystroke on the 6000-line compiler/parser.gaz; re-lexing from
-     * the edited line wants the lexer to start mid-file (#94)
+     * The highlighted pieces of line $row, read again when the text has changed: GazLang by a
+     * highlight::Highlighter, which reads only what an edit reaches, and the other languages, whose
+     * highlighters go a line at a time, whole
      */
     fn pieces_of(int $row): list {
         if (#highlighted != #buffer.version) {
-            #pieces = highlight::lines(#language, #buffer.text());
+            #highlight();
             #highlighted = #buffer.version;
         }
+        if (#highlighter != null) {
+            return #highlighter.line($row);
+        }
         return #pieces[$row] ?? [];
+    }
+
+    fn highlight(): null {
+        if (#language != "gaz") {
+            #pieces = highlight::lines(#language, #buffer.text());
+        } else if (#highlighter == null) {
+            #highlighter = highlight::Highlighter(#buffer.text());
+        } else {
+            #highlighter.update(#buffer.lines);
+        }
     }
 
     /* The file's name, whether it has changed, the note or the problem, and where the cursor is */
@@ -296,8 +337,7 @@ pub kind Editor {
             return #note;
         }
         if (#problem != null) {
-            $where = #problem.line == 0 ? "" : " (line " .. #problem.line .. ", ctrl+g)";
-            return #problem.message .. $where;
+            return #problem.message .. #problem.place(#path);
         }
         return "f1 keys";
     }

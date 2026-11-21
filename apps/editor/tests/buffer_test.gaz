@@ -16,6 +16,10 @@ foreach (["", "a", "a\n", "a\n\nb", "\n"] as $text) {
     expect("the text comes out as it went in: " .. to_string([$text]), Buffer($text).text(), $text);
 }
 expect("CRLF line breaks are read as line breaks", Buffer("a\r\nb").lines, ["a", "b"]);
+$b = Buffer("a\r\nb\r\n");
+$b.insert("x");
+expect("and written back as they were", $b.text(), "xa\r\nb\r\n");
+expect("the line count leaves out the empty line after a last line break", [Buffer("a\nb\n").line_count(), Buffer("a\nb").line_count(), Buffer("").line_count()], [2, 2, 1]);
 
 $b = Buffer("hello");
 $b.end();
