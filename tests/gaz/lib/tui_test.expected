@@ -390,3 +390,4 @@ ok outcome: the cases a widget answers with
 ok view: a kind for a shell's section, with no hints unless it says
 ok view: draws in its Rect
 ok view: a key is its own, or a value for the shell
+ok interact() hands its options to term::fullscreen()

@@ -1811,10 +1811,13 @@ pub kind Metronome {
  * The beat is steady: a key held down (auto-repeat) doesn't hold it up, since each wait is until the
  * next beat is due, kept by monotonic_time() in a Metronome, and not a full $interval from the key.
  *
+ * $options asks the terminal to report more than keys, as term::fullscreen()'s do ("paste" =>
+ * true for pasted text as one key, so an editor doesn't indent it as typed).
+ *
  * Under gaz --tty nothing is drawn to a terminal: the screen is printed as $screen.snapshot()
  * where the keys say `snap`, and when it ends.
  */
-pub fn interact($draw, $handle, $input = null, $tick = null, $interval = 0.25) {
+pub fn interact($draw, $handle, $input = null, $tick = null, $interval = 0.25, $options = {}) {
     $input ??= term::Input();
     $metronome = $tick == null ? null : Metronome($interval, monotonic_time());
     return term::fullscreen(() -> {
@@ -1856,7 +1859,7 @@ pub fn interact($draw, $handle, $input = null, $tick = null, $interval = 0.25) {
                 return leave($screen, $input, $result);
             }
         }
-    });
+    }, $options);
 }
 
 // The next key from $input, or null when $metronome's beat is due first

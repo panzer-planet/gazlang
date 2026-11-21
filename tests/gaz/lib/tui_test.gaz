@@ -1069,3 +1069,6 @@ $vs = tui::Screen(10, 1);
 $view.draw($vs, $vs.bounds(), true);
 expect("view: draws in its Rect", trim($vs.lines()[0]), "focused");
 expect("view: a key is its own, or a value for the shell", [press($view, "x"), press($view, "q")], [null, "left"]);
+
+throws("interact() hands its options to term::fullscreen()", () -> tui::interact($s -> null, $k -> null, options: {"bogus" => true}),
+    'term: unknown option "bogus" (the options are paste, mouse, focus and keys)');
