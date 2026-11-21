@@ -78,9 +78,11 @@ class DbPgTest extends GazLangTestCase
     {
         // libpq's own timeout, so a loopback that drops the connection costs seconds, not minutes
         $url = 'postgres://gaz@127.0.0.1:1/gaz?connect_timeout=2';
-        $started = hrtime(true);
-        [$probe] = self::gazlang(['-e', "try { db_open(\"{$url}\"); } catch (Error \$e) { echo \$e.message; }"]);
-        $seconds = (hrtime(true) - $started) / 1e9;
+        // Timed inside gaz, so a slow start under a loaded suite doesn't read as a dropped connection
+        [$output] = self::gazlang(['-e', "\$t = monotonic_time(); try { db_open(\"{$url}\"); } catch (Error \$e) { echo \$e.message; } echo \"\\n\" .. (monotonic_time() - \$t);"]);
+        $lines = explode("\n", trim($output));
+        $seconds = (float) array_pop($lines);
+        $probe = implode("\n", $lines);
         if (! str_contains($probe, 'cannot connect')) {
             self::markTestSkipped("PostgreSQL can't be tried: {$probe}");
         }
