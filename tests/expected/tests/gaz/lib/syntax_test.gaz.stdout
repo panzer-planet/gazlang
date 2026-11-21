@@ -7,3 +7,6 @@ ok the inner lexer starts afresh
 ok the outer one carries on
 ok a template's buffer is one token
 ok anywhere else it is no name
+ok a lexer reads on from any place another gave as that one did
+ok a place inside an interpolation holds the open string
+ok no place between a $a[0]'s variable and its key

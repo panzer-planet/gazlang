@@ -6142,6 +6142,37 @@ POP
 PUSH null
 RET
 
+readonly kind syntax::Place
+field pos syntax::Place pub int
+field line syntax::Place pub int
+field interpolations syntax::Place pub list
+method _ syntax::Place pub
+with pos line interpolations
+locals $#argument_0 $#argument_1 $#argument_2
+@ "<std>/syntax.gaz" 106
+CALL_CONSTRUCTOR syntax::Place
+POP
+LOAD_THIS
+RET
+
+fn syntax::Place._ 3 3
+locals $pos $line $interpolations
+@ "<std>/syntax.gaz" 112
+CHECK_PARAM 0 int
+CHECK_PARAM 1 int
+CHECK_PARAM 2 list
+LOAD 0
+SET_FIELD pos
+POP
+LOAD 1
+SET_FIELD line
+POP
+LOAD 2
+SET_FIELD interpolations
+POP
+PUSH null
+RET
+
 kind syntax::Lexer
 field text syntax::Lexer
 field length syntax::Lexer
@@ -6182,39 +6213,40 @@ method single_quoted_string syntax::Lexer
 method identifier syntax::Lexer
 method var_identifier syntax::Lexer
 method hash syntax::Lexer
+method place syntax::Lexer pub
 method span syntax::Lexer pub
 method get_next_token syntax::Lexer pub
 method skip_ignored syntax::Lexer
 method scan_token syntax::Lexer
-locals $#argument_0 $#argument_1
-@ "<std>/syntax.gaz" 106
+locals $#argument_0 $#argument_1 $#argument_2
+@ "<std>/syntax.gaz" 122
 PUSH 0
-@ "<std>/syntax.gaz" 103
+@ "<std>/syntax.gaz" 119
 SET_FIELD pos
 POP
-@ "<std>/syntax.gaz" 107
+@ "<std>/syntax.gaz" 123
 PUSH false
-@ "<std>/syntax.gaz" 103
+@ "<std>/syntax.gaz" 119
 SET_FIELD template
 POP
-@ "<std>/syntax.gaz" 110
+@ "<std>/syntax.gaz" 126
 PUSH 1
-@ "<std>/syntax.gaz" 103
+@ "<std>/syntax.gaz" 119
 SET_FIELD line
 POP
-@ "<std>/syntax.gaz" 112
+@ "<std>/syntax.gaz" 128
 PUSH 0
-@ "<std>/syntax.gaz" 103
+@ "<std>/syntax.gaz" 119
 SET_FIELD start
 POP
-@ "<std>/syntax.gaz" 121
+@ "<std>/syntax.gaz" 137
 NEW_ARRAY
-@ "<std>/syntax.gaz" 103
+@ "<std>/syntax.gaz" 119
 SET_FIELD interpolations
 POP
-@ "<std>/syntax.gaz" 123
+@ "<std>/syntax.gaz" 139
 NEW_ARRAY
-@ "<std>/syntax.gaz" 103
+@ "<std>/syntax.gaz" 119
 SET_FIELD queued_tokens
 POP
 CALL_CONSTRUCTOR syntax::Lexer
@@ -6222,64 +6254,102 @@ POP
 LOAD_THIS
 RET
 
-fn syntax::Lexer._ 1 2
-locals $text $template
-@ "<std>/syntax.gaz" 183
+fn syntax::Lexer._ 1 3
+locals $text $template $from
+@ "<std>/syntax.gaz" 201
 PASSED 1 PASSED_0
 PUSH false
 STORE 1
 LABEL PASSED_0
-@ "<std>/syntax.gaz" 184
+PASSED 2 PASSED_1
+PUSH null
+STORE 2
+LABEL PASSED_1
+CHECK_PARAM 2 syntax::Place|null
+@ "<std>/syntax.gaz" 202
 LOAD 0
 SET_FIELD text
 POP
-@ "<std>/syntax.gaz" 185
+@ "<std>/syntax.gaz" 203
 LOAD 0
 CALL_BUILTIN len 1
 SET_FIELD length
 POP
-@ "<std>/syntax.gaz" 186
+@ "<std>/syntax.gaz" 204
+LOAD 1
+SET_FIELD template
+POP
+@ "<std>/syntax.gaz" 205
+LOAD 2
+PUSH null
+NOT_EQUALS
+JZ ELSE_2
+@ "<std>/syntax.gaz" 206
+LOAD 2
+GET_PROPERTY pos
+SET_FIELD pos
+POP
+@ "<std>/syntax.gaz" 207
+LOAD 2
+GET_PROPERTY line
+SET_FIELD line
+POP
+@ "<std>/syntax.gaz" 208
+LOAD 2
+GET_PROPERTY interpolations
+SET_FIELD interpolations
+POP
+@ "<std>/syntax.gaz" 209
+LOAD 0
+LOAD_FIELD pos
+CALL chars::char_at 2
+SET_FIELD char
+POP
+@ "<std>/syntax.gaz" 210
+PUSH null
+RET
+@ "<std>/syntax.gaz" 205
+JMP ENDIF_2
+LABEL ELSE_2
+LABEL ENDIF_2
+@ "<std>/syntax.gaz" 212
 LOAD 0
 PUSH 0
 CALL chars::char_at 2
 SET_FIELD char
 POP
-@ "<std>/syntax.gaz" 187
-LOAD 1
-SET_FIELD template
-POP
-@ "<std>/syntax.gaz" 189
+@ "<std>/syntax.gaz" 214
 LOAD 0
 PUSH "#!"
 CALL_BUILTIN starts_with 2
-JZ ELSE_1
-@ "<std>/syntax.gaz" 190
+JZ ELSE_3
+@ "<std>/syntax.gaz" 215
 LOAD_THIS
 GET_METHOD skip
 LOAD 0
 PUSH "\n"
 CALL_BUILTIN index_of 2
-JNN COALESCE_END_2
+JNN COALESCE_END_4
 LOAD_FIELD length
-LABEL COALESCE_END_2
+LABEL COALESCE_END_4
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 189
-JMP ENDIF_1
-LABEL ELSE_1
-LABEL ENDIF_1
-@ "<std>/syntax.gaz" 183
+@ "<std>/syntax.gaz" 214
+JMP ENDIF_3
+LABEL ELSE_3
+LABEL ENDIF_3
+@ "<std>/syntax.gaz" 201
 PUSH null
 RET
 
 fn syntax::Lexer.fail 1 2
 locals $reason $line
-@ "<std>/syntax.gaz" 194
+@ "<std>/syntax.gaz" 219
 PASSED 1 PASSED_0
 PUSH null
 STORE 1
 LABEL PASSED_0
-@ "<std>/syntax.gaz" 195
+@ "<std>/syntax.gaz" 220
 LOAD 0
 LOAD_QUIET 1
 JNN COALESCE_END_1
@@ -6287,40 +6357,40 @@ LOAD_FIELD line
 LABEL COALESCE_END_1
 NEW syntax::LexError 2
 THROW
-@ "<std>/syntax.gaz" 194
+@ "<std>/syntax.gaz" 219
 PUSH null
 RET
 
 fn syntax::Lexer.advance 0 0
 locals
-@ "<std>/syntax.gaz" 199
+@ "<std>/syntax.gaz" 224
 LOAD_FIELD char
 PUSH "\n"
 EQUALS
 JZ ELSE_0
-@ "<std>/syntax.gaz" 200
+@ "<std>/syntax.gaz" 225
 LOAD_THIS
 GET_PROPERTY_EXISTING line
 INC
 SET_FIELD line
 POP
-@ "<std>/syntax.gaz" 199
+@ "<std>/syntax.gaz" 224
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 202
+@ "<std>/syntax.gaz" 227
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 198
+@ "<std>/syntax.gaz" 223
 PUSH null
 RET
 
 fn syntax::Lexer.skip 1 1
 locals $count $#update_value_0
-@ "<std>/syntax.gaz" 211
+@ "<std>/syntax.gaz" 236
 LOAD 0
 STORE 1
 LOAD 1
@@ -6331,7 +6401,7 @@ LOAD 1
 ADD
 SET_FIELD pos
 POP
-@ "<std>/syntax.gaz" 212
+@ "<std>/syntax.gaz" 237
 LOAD_FIELD pos
 LOAD_FIELD length
 LT
@@ -6345,24 +6415,24 @@ PUSH ""
 LABEL TERNARY_END_0
 SET_FIELD char
 POP
-@ "<std>/syntax.gaz" 210
+@ "<std>/syntax.gaz" 235
 PUSH null
 RET
 
 fn syntax::Lexer.read_while 1 1
 locals $allowed $start $i
-@ "<std>/syntax.gaz" 217
+@ "<std>/syntax.gaz" 242
 LOAD_FIELD pos
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 218
+@ "<std>/syntax.gaz" 243
 LOAD 1
 STORE 2
 LOAD 2
 POP
 LABEL WHILE_0
-@ "<std>/syntax.gaz" 219
+@ "<std>/syntax.gaz" 244
 LOAD 2
 LOAD_FIELD length
 LT
@@ -6379,16 +6449,16 @@ LABEL AND_FALSE_1
 PUSH false
 LABEL AND_END_1
 JZ ENDWHILE_0
-@ "<std>/syntax.gaz" 220
+@ "<std>/syntax.gaz" 245
 LOAD 2
 INC
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 219
+@ "<std>/syntax.gaz" 244
 JMP WHILE_0
 LABEL ENDWHILE_0
-@ "<std>/syntax.gaz" 222
+@ "<std>/syntax.gaz" 247
 LOAD_THIS
 GET_METHOD skip
 LOAD 2
@@ -6396,7 +6466,7 @@ LOAD 1
 SUB
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 224
+@ "<std>/syntax.gaz" 249
 LOAD_FIELD text
 LOAD 1
 LOAD 2
@@ -6404,31 +6474,31 @@ LOAD 1
 SUB
 CALL_BUILTIN slice 3
 RET
-@ "<std>/syntax.gaz" 216
+@ "<std>/syntax.gaz" 241
 PUSH null
 RET
 
 fn syntax::Lexer.peek 0 1
 locals $offset
-@ "<std>/syntax.gaz" 227
+@ "<std>/syntax.gaz" 252
 PASSED 0 PASSED_0
 PUSH 1
 STORE 0
 LABEL PASSED_0
-@ "<std>/syntax.gaz" 228
+@ "<std>/syntax.gaz" 253
 LOAD_FIELD text
 LOAD_FIELD pos
 LOAD 0
 ADD
 CALL chars::char_at 2
 RET
-@ "<std>/syntax.gaz" 227
+@ "<std>/syntax.gaz" 252
 PUSH null
 RET
 
 fn syntax::Lexer.is_name_start 1 1
 locals $c
-@ "<std>/syntax.gaz" 233
+@ "<std>/syntax.gaz" 258
 LOAD 0
 PUSH "a"
 GE
@@ -6477,45 +6547,45 @@ LABEL OR_TRUE_0
 PUSH true
 LABEL OR_END_0
 RET
-@ "<std>/syntax.gaz" 232
+@ "<std>/syntax.gaz" 257
 PUSH null
 RET
 
 fn syntax::Lexer.skip_whitespace 0 0
 locals $i $c
-@ "<std>/syntax.gaz" 237
+@ "<std>/syntax.gaz" 262
 LOAD_FIELD pos
 STORE 0
 LOAD 0
 POP
 LABEL WHILE_0
-@ "<std>/syntax.gaz" 238
+@ "<std>/syntax.gaz" 263
 LOAD 0
 LOAD_FIELD length
 LT
 JZ ENDWHILE_0
-@ "<std>/syntax.gaz" 239
+@ "<std>/syntax.gaz" 264
 LOAD_FIELD text
 LOAD 0
 INDEX_GET
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 240
+@ "<std>/syntax.gaz" 265
 LOAD 1
 PUSH "\n"
 EQUALS
 JZ ELSE_1
-@ "<std>/syntax.gaz" 241
+@ "<std>/syntax.gaz" 266
 LOAD_THIS
 GET_PROPERTY_EXISTING line
 INC
 SET_FIELD line
 POP
-@ "<std>/syntax.gaz" 240
+@ "<std>/syntax.gaz" 265
 JMP ENDIF_1
 LABEL ELSE_1
-@ "<std>/syntax.gaz" 242
+@ "<std>/syntax.gaz" 267
 LOAD 1
 PUSH " "
 NOT_EQUALS
@@ -6540,23 +6610,23 @@ LABEL AND_FALSE_3
 PUSH false
 LABEL AND_END_3
 JZ ELSE_2
-@ "<std>/syntax.gaz" 243
+@ "<std>/syntax.gaz" 268
 JMP ENDWHILE_0
-@ "<std>/syntax.gaz" 242
+@ "<std>/syntax.gaz" 267
 JMP ENDIF_2
 LABEL ELSE_2
 LABEL ENDIF_2
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 245
+@ "<std>/syntax.gaz" 270
 LOAD 0
 INC
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 238
+@ "<std>/syntax.gaz" 263
 JMP WHILE_0
 LABEL ENDWHILE_0
-@ "<std>/syntax.gaz" 247
+@ "<std>/syntax.gaz" 272
 LOAD_THIS
 GET_METHOD skip
 LOAD 0
@@ -6564,13 +6634,13 @@ LOAD_FIELD pos
 SUB
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 236
+@ "<std>/syntax.gaz" 261
 PUSH null
 RET
 
 fn syntax::Lexer.skip_comment 0 0
 locals
-@ "<std>/syntax.gaz" 252
+@ "<std>/syntax.gaz" 277
 LOAD_THIS
 GET_METHOD skip
 LOAD_FIELD text
@@ -6584,30 +6654,30 @@ LOAD_FIELD pos
 SUB
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 253
+@ "<std>/syntax.gaz" 278
 LOAD_THIS
 GET_METHOD advance
 CALL_METHOD 0 advance
 POP
-@ "<std>/syntax.gaz" 251
+@ "<std>/syntax.gaz" 276
 PUSH null
 RET
 
 fn syntax::Lexer.skip_block_comment 0 0
 locals $start_line $i $last $c
-@ "<std>/syntax.gaz" 259
+@ "<std>/syntax.gaz" 284
 LOAD_FIELD line
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 262
+@ "<std>/syntax.gaz" 287
 LOAD_FIELD pos
 PUSH 2
 ADD
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 263
+@ "<std>/syntax.gaz" 288
 LOAD_FIELD length
 PUSH 1
 SUB
@@ -6615,33 +6685,33 @@ STORE 2
 LOAD 2
 POP
 LABEL WHILE_0
-@ "<std>/syntax.gaz" 264
+@ "<std>/syntax.gaz" 289
 LOAD 1
 LOAD_FIELD length
 LT
 JZ ENDWHILE_0
-@ "<std>/syntax.gaz" 265
+@ "<std>/syntax.gaz" 290
 LOAD_FIELD text
 LOAD 1
 INDEX_GET
 STORE 3
 LOAD 3
 POP
-@ "<std>/syntax.gaz" 266
+@ "<std>/syntax.gaz" 291
 LOAD 3
 PUSH "\n"
 EQUALS
 JZ ELSE_1
-@ "<std>/syntax.gaz" 267
+@ "<std>/syntax.gaz" 292
 LOAD_THIS
 GET_PROPERTY_EXISTING line
 INC
 SET_FIELD line
 POP
-@ "<std>/syntax.gaz" 266
+@ "<std>/syntax.gaz" 291
 JMP ENDIF_1
 LABEL ELSE_1
-@ "<std>/syntax.gaz" 268
+@ "<std>/syntax.gaz" 293
 LOAD 3
 PUSH "*"
 EQUALS
@@ -6670,7 +6740,7 @@ LABEL AND_FALSE_3
 PUSH false
 LABEL AND_END_3
 JZ ELSE_2
-@ "<std>/syntax.gaz" 269
+@ "<std>/syntax.gaz" 294
 LOAD_THIS
 GET_METHOD skip
 LOAD 1
@@ -6680,49 +6750,49 @@ LOAD_FIELD pos
 SUB
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 270
+@ "<std>/syntax.gaz" 295
 PUSH null
 RET
-@ "<std>/syntax.gaz" 268
+@ "<std>/syntax.gaz" 293
 JMP ENDIF_2
 LABEL ELSE_2
 LABEL ENDIF_2
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 272
+@ "<std>/syntax.gaz" 297
 LOAD 1
 INC
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 264
+@ "<std>/syntax.gaz" 289
 JMP WHILE_0
 LABEL ENDWHILE_0
-@ "<std>/syntax.gaz" 275
+@ "<std>/syntax.gaz" 300
 LOAD_THIS
 GET_METHOD fail
 PUSH "Unterminated block comment"
 LOAD 0
 CALL_METHOD 2 fail
 POP
-@ "<std>/syntax.gaz" 258
+@ "<std>/syntax.gaz" 283
 PUSH null
 RET
 
 fn syntax::Lexer.number 0 0
 locals $text $is_float $hex $sign $value
-@ "<std>/syntax.gaz" 280
+@ "<std>/syntax.gaz" 305
 LOAD_THIS
 GET_METHOD read_digits
 CALL_METHOD 0 read_digits
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 281
+@ "<std>/syntax.gaz" 306
 PUSH false
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 283
+@ "<std>/syntax.gaz" 308
 LOAD 0
 PUSH "0"
 EQUALS
@@ -6760,17 +6830,17 @@ LABEL AND_FALSE_1
 PUSH false
 LABEL AND_END_1
 JZ ELSE_0
-@ "<std>/syntax.gaz" 284
+@ "<std>/syntax.gaz" 309
 LOAD_FIELD char
 CONCAT_ASSIGN 0
 POP
-@ "<std>/syntax.gaz" 285
+@ "<std>/syntax.gaz" 310
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 286
+@ "<std>/syntax.gaz" 311
 LOAD_THIS
 GET_METHOD read_hex
 LOAD_FIELD length
@@ -6778,17 +6848,17 @@ CALL_METHOD 1 read_hex
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 287
+@ "<std>/syntax.gaz" 312
 LOAD 2
 CONCAT_ASSIGN 0
 POP
-@ "<std>/syntax.gaz" 288
+@ "<std>/syntax.gaz" 313
 LOAD_THIS
 GET_METHOD is_name_start
 LOAD_FIELD char
 CALL_METHOD 1 is_name_start
 JZ ELSE_4
-@ "<std>/syntax.gaz" 289
+@ "<std>/syntax.gaz" 314
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid number literal: "
@@ -6800,11 +6870,11 @@ CALL_METHOD 0 read_word
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 288
+@ "<std>/syntax.gaz" 313
 JMP ENDIF_4
 LABEL ELSE_4
 LABEL ENDIF_4
-@ "<std>/syntax.gaz" 292
+@ "<std>/syntax.gaz" 317
 PUSH "INTEGER"
 LOAD_THIS
 GET_METHOD hex_value
@@ -6820,11 +6890,11 @@ CALL_METHOD 1 fail
 LABEL COALESCE_END_5
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 283
+@ "<std>/syntax.gaz" 308
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 294
+@ "<std>/syntax.gaz" 319
 LOAD 0
 PUSH "0"
 EQUALS
@@ -6852,16 +6922,16 @@ LABEL AND_FALSE_7
 PUSH false
 LABEL AND_END_7
 JZ ELSE_6
-@ "<std>/syntax.gaz" 295
+@ "<std>/syntax.gaz" 320
 LOAD_THIS
 GET_METHOD octal
 CALL_METHOD 0 octal
 RET
-@ "<std>/syntax.gaz" 294
+@ "<std>/syntax.gaz" 319
 JMP ENDIF_6
 LABEL ELSE_6
 LABEL ENDIF_6
-@ "<std>/syntax.gaz" 298
+@ "<std>/syntax.gaz" 323
 LOAD_FIELD char
 PUSH "."
 EQUALS
@@ -6877,13 +6947,13 @@ LABEL AND_FALSE_10
 PUSH false
 LABEL AND_END_10
 JZ ELSE_9
-@ "<std>/syntax.gaz" 299
+@ "<std>/syntax.gaz" 324
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 300
+@ "<std>/syntax.gaz" 325
 PUSH "."
 LOAD_THIS
 GET_METHOD read_digits
@@ -6891,23 +6961,23 @@ CALL_METHOD 0 read_digits
 CONCAT
 CONCAT_ASSIGN 0
 POP
-@ "<std>/syntax.gaz" 301
+@ "<std>/syntax.gaz" 326
 PUSH true
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 298
+@ "<std>/syntax.gaz" 323
 JMP ENDIF_9
 LABEL ELSE_9
 LABEL ENDIF_9
-@ "<std>/syntax.gaz" 304
+@ "<std>/syntax.gaz" 329
 LOAD_THIS
 GET_METHOD peek
 CALL_METHOD 0 peek
 STORE 3
 LOAD 3
 POP
-@ "<std>/syntax.gaz" 305
+@ "<std>/syntax.gaz" 330
 LOAD_FIELD char
 PUSH "e"
 EQUALS
@@ -6923,7 +6993,7 @@ JMP OR_END_13
 LABEL OR_TRUE_13
 PUSH true
 LABEL OR_END_13
-@ "<std>/syntax.gaz" 306
+@ "<std>/syntax.gaz" 331
 JZ AND_FALSE_12
 LOAD 3
 CALL chars::is_digit 1
@@ -6969,19 +7039,19 @@ JMP AND_END_12
 LABEL AND_FALSE_12
 PUSH false
 LABEL AND_END_12
-@ "<std>/syntax.gaz" 305
+@ "<std>/syntax.gaz" 330
 JZ ELSE_11
-@ "<std>/syntax.gaz" 307
+@ "<std>/syntax.gaz" 332
 LOAD_FIELD char
 CONCAT_ASSIGN 0
 POP
-@ "<std>/syntax.gaz" 308
+@ "<std>/syntax.gaz" 333
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 309
+@ "<std>/syntax.gaz" 334
 LOAD_FIELD char
 PUSH "+"
 EQUALS
@@ -6998,36 +7068,36 @@ LABEL OR_TRUE_18
 PUSH true
 LABEL OR_END_18
 JZ ELSE_17
-@ "<std>/syntax.gaz" 310
+@ "<std>/syntax.gaz" 335
 LOAD_FIELD char
 CONCAT_ASSIGN 0
 POP
-@ "<std>/syntax.gaz" 311
+@ "<std>/syntax.gaz" 336
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 309
+@ "<std>/syntax.gaz" 334
 JMP ENDIF_17
 LABEL ELSE_17
 LABEL ENDIF_17
-@ "<std>/syntax.gaz" 313
+@ "<std>/syntax.gaz" 338
 LOAD_THIS
 GET_METHOD read_digits
 CALL_METHOD 0 read_digits
 CONCAT_ASSIGN 0
 POP
-@ "<std>/syntax.gaz" 314
+@ "<std>/syntax.gaz" 339
 PUSH true
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 305
+@ "<std>/syntax.gaz" 330
 JMP ENDIF_11
 LABEL ELSE_11
 LABEL ENDIF_11
-@ "<std>/syntax.gaz" 318
+@ "<std>/syntax.gaz" 343
 LOAD_FIELD char
 PUSH "."
 EQUALS
@@ -7045,27 +7115,27 @@ LABEL AND_FALSE_20
 PUSH false
 LABEL AND_END_20
 JZ ELSE_19
-@ "<std>/syntax.gaz" 319
+@ "<std>/syntax.gaz" 344
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 320
+@ "<std>/syntax.gaz" 345
 PUSH "."
 CONCAT_ASSIGN 0
 POP
-@ "<std>/syntax.gaz" 318
+@ "<std>/syntax.gaz" 343
 JMP ENDIF_19
 LABEL ELSE_19
 LABEL ENDIF_19
-@ "<std>/syntax.gaz" 322
+@ "<std>/syntax.gaz" 347
 LOAD_THIS
 GET_METHOD is_name_start
 LOAD_FIELD char
 CALL_METHOD 1 is_name_start
 JZ ELSE_21
-@ "<std>/syntax.gaz" 323
+@ "<std>/syntax.gaz" 348
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid number literal: "
@@ -7077,11 +7147,11 @@ CALL_METHOD 0 read_word
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 322
+@ "<std>/syntax.gaz" 347
 JMP ENDIF_21
 LABEL ELSE_21
 LABEL ENDIF_21
-@ "<std>/syntax.gaz" 327
+@ "<std>/syntax.gaz" 352
 LOAD 1
 JZ TERNARY_ELSE_22
 LOAD 0
@@ -7096,12 +7166,12 @@ LABEL TERNARY_END_22
 STORE 4
 LOAD 4
 POP
-@ "<std>/syntax.gaz" 328
+@ "<std>/syntax.gaz" 353
 LOAD 4
 PUSH null
 EQUALS
 JZ ELSE_23
-@ "<std>/syntax.gaz" 329
+@ "<std>/syntax.gaz" 354
 LOAD_THIS
 GET_METHOD fail
 LOAD 1
@@ -7117,11 +7187,11 @@ CONCAT
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 328
+@ "<std>/syntax.gaz" 353
 JMP ENDIF_23
 LABEL ELSE_23
 LABEL ENDIF_23
-@ "<std>/syntax.gaz" 332
+@ "<std>/syntax.gaz" 357
 LOAD 1
 JZ TERNARY_ELSE_25
 PUSH "FLOAT"
@@ -7132,19 +7202,19 @@ LABEL TERNARY_END_25
 LOAD 4
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 279
+@ "<std>/syntax.gaz" 304
 PUSH null
 RET
 
 fn syntax::Lexer.octal 0 0
 locals $digits $text
-@ "<std>/syntax.gaz" 341
+@ "<std>/syntax.gaz" 366
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 342
+@ "<std>/syntax.gaz" 367
 LOAD_THIS
 GET_METHOD read_while
 PUSH "01234567"
@@ -7152,14 +7222,14 @@ CALL_METHOD 1 read_while
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 343
+@ "<std>/syntax.gaz" 368
 PUSH "0o"
 LOAD 0
 CONCAT
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 344
+@ "<std>/syntax.gaz" 369
 LOAD_FIELD char
 PUSH "."
 EQUALS
@@ -7190,21 +7260,21 @@ LABEL AND_FALSE_1
 PUSH false
 LABEL AND_END_1
 JZ ELSE_0
-@ "<std>/syntax.gaz" 345
+@ "<std>/syntax.gaz" 370
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 346
+@ "<std>/syntax.gaz" 371
 PUSH "."
 CONCAT_ASSIGN 1
 POP
-@ "<std>/syntax.gaz" 344
+@ "<std>/syntax.gaz" 369
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 348
+@ "<std>/syntax.gaz" 373
 LOAD_FIELD char
 CALL chars::is_digit 1
 NOT
@@ -7221,7 +7291,7 @@ LABEL OR_TRUE_4
 PUSH true
 LABEL OR_END_4
 JZ ELSE_3
-@ "<std>/syntax.gaz" 349
+@ "<std>/syntax.gaz" 374
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid number literal: "
@@ -7233,11 +7303,11 @@ CALL_METHOD 0 read_word
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 348
+@ "<std>/syntax.gaz" 373
 JMP ENDIF_3
 LABEL ELSE_3
 LABEL ENDIF_3
-@ "<std>/syntax.gaz" 352
+@ "<std>/syntax.gaz" 377
 PUSH "INTEGER"
 LOAD_THIS
 GET_METHOD digits_value
@@ -7254,13 +7324,13 @@ CALL_METHOD 1 fail
 LABEL COALESCE_END_5
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 340
+@ "<std>/syntax.gaz" 365
 PUSH null
 RET
 
 fn syntax::Lexer.is_octal_digit 1 1
 locals $c
-@ "<std>/syntax.gaz" 356
+@ "<std>/syntax.gaz" 381
 LOAD 0
 CALL chars::is_digit 1
 JZ AND_FALSE_0
@@ -7274,33 +7344,33 @@ LABEL AND_FALSE_0
 PUSH false
 LABEL AND_END_0
 RET
-@ "<std>/syntax.gaz" 355
+@ "<std>/syntax.gaz" 380
 PUSH null
 RET
 
 fn syntax::Lexer.hex_value 1 1
 locals $hex
-@ "<std>/syntax.gaz" 361
+@ "<std>/syntax.gaz" 386
 LOAD_THIS
 GET_METHOD digits_value
 LOAD 0
 PUSH 16
 CALL_METHOD 2 digits_value
 RET
-@ "<std>/syntax.gaz" 360
+@ "<std>/syntax.gaz" 385
 PUSH null
 RET
 
 fn syntax::Lexer.digits_value 2 2
 locals $digits $base $value $#foreach_array_0 $#foreach_position_0 $digit $e
-@ "<std>/syntax.gaz" 366
+@ "<std>/syntax.gaz" 391
 PUSH 0
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 367
+@ "<std>/syntax.gaz" 392
 TRY CATCH_0
-@ "<std>/syntax.gaz" 368
+@ "<std>/syntax.gaz" 393
 LOAD 0
 CALL_BUILTIN lower 1
 PUSH ""
@@ -7312,7 +7382,7 @@ STORE 4
 LABEL FOREACH_1
 FOREACH_NEXT 3 4 ENDFOREACH_1
 STORE 5
-@ "<std>/syntax.gaz" 369
+@ "<std>/syntax.gaz" 394
 LOAD 2
 LOAD 1
 MUL
@@ -7323,51 +7393,51 @@ ADD
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 368
+@ "<std>/syntax.gaz" 393
 JMP FOREACH_1
 LABEL ENDFOREACH_1
-@ "<std>/syntax.gaz" 367
+@ "<std>/syntax.gaz" 392
 END_TRY
 JMP ENDTRY_0
 LABEL CATCH_0
 CATCH_MATCH Error NEXTCATCH_0_0
 STORE 6
-@ "<std>/syntax.gaz" 372
+@ "<std>/syntax.gaz" 397
 PUSH null
 RET
-@ "<std>/syntax.gaz" 367
+@ "<std>/syntax.gaz" 392
 JMP ENDTRY_0
 LABEL NEXTCATCH_0_0
 RETHROW
 LABEL ENDTRY_0
-@ "<std>/syntax.gaz" 375
+@ "<std>/syntax.gaz" 400
 LOAD 2
 RET
-@ "<std>/syntax.gaz" 365
+@ "<std>/syntax.gaz" 390
 PUSH null
 RET
 
 fn syntax::Lexer.read_digits 0 0
 locals
-@ "<std>/syntax.gaz" 379
+@ "<std>/syntax.gaz" 404
 LOAD_THIS
 GET_METHOD read_while
 PUSH "0123456789"
 CALL_METHOD 1 read_while
 RET
-@ "<std>/syntax.gaz" 378
+@ "<std>/syntax.gaz" 403
 PUSH null
 RET
 
 fn syntax::Lexer.read_hex 1 1
 locals $max $start
-@ "<std>/syntax.gaz" 384
+@ "<std>/syntax.gaz" 409
 LOAD_FIELD pos
 STORE 1
 LOAD 1
 POP
 LABEL WHILE_0
-@ "<std>/syntax.gaz" 385
+@ "<std>/syntax.gaz" 410
 LOAD_FIELD pos
 LOAD 1
 SUB
@@ -7383,16 +7453,16 @@ LABEL AND_FALSE_1
 PUSH false
 LABEL AND_END_1
 JZ ENDWHILE_0
-@ "<std>/syntax.gaz" 386
+@ "<std>/syntax.gaz" 411
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 385
+@ "<std>/syntax.gaz" 410
 JMP WHILE_0
 LABEL ENDWHILE_0
-@ "<std>/syntax.gaz" 389
+@ "<std>/syntax.gaz" 414
 LOAD_FIELD text
 LOAD 1
 LOAD_FIELD pos
@@ -7400,42 +7470,42 @@ LOAD 1
 SUB
 CALL_BUILTIN slice 3
 RET
-@ "<std>/syntax.gaz" 383
+@ "<std>/syntax.gaz" 408
 PUSH null
 RET
 
 fn syntax::Lexer.read_word 0 0
 locals
-@ "<std>/syntax.gaz" 394
+@ "<std>/syntax.gaz" 419
 LOAD_THIS
 GET_METHOD read_while
 PUSH "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
 CALL_METHOD 1 read_while
 RET
-@ "<std>/syntax.gaz" 393
+@ "<std>/syntax.gaz" 418
 PUSH null
 RET
 
 fn syntax::Lexer.string_part 1 1
 locals $first $start_line $last $text $i $c
-@ "<std>/syntax.gaz" 407
+@ "<std>/syntax.gaz" 432
 LOAD 0
 JZ ELSE_0
-@ "<std>/syntax.gaz" 409
+@ "<std>/syntax.gaz" 434
 LOAD_FIELD line
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 410
+@ "<std>/syntax.gaz" 435
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 407
+@ "<std>/syntax.gaz" 432
 JMP ENDIF_0
 LABEL ELSE_0
-@ "<std>/syntax.gaz" 412
+@ "<std>/syntax.gaz" 437
 LOAD_FIELD interpolations
 CALL_BUILTIN len 1
 PUSH 1
@@ -7443,7 +7513,7 @@ SUB
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 413
+@ "<std>/syntax.gaz" 438
 LOAD_FIELD interpolations
 LOAD 2
 INDEX_GET
@@ -7452,53 +7522,53 @@ INDEX_GET
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 414
+@ "<std>/syntax.gaz" 439
 LOAD 2
 KEY_CHECK
 DELETE_PATH_THIS .interpolations[k]
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 417
+@ "<std>/syntax.gaz" 442
 PUSH ""
 STORE 3
 LOAD 3
 POP
 LABEL WHILE_1
-@ "<std>/syntax.gaz" 418
+@ "<std>/syntax.gaz" 443
 PUSH true
 JZ ENDWHILE_1
-@ "<std>/syntax.gaz" 420
+@ "<std>/syntax.gaz" 445
 LOAD_FIELD pos
 STORE 4
 LOAD 4
 POP
 LABEL WHILE_2
-@ "<std>/syntax.gaz" 421
+@ "<std>/syntax.gaz" 446
 LOAD 4
 LOAD_FIELD length
 LT
 JZ ENDWHILE_2
-@ "<std>/syntax.gaz" 422
+@ "<std>/syntax.gaz" 447
 LOAD_FIELD text
 LOAD 4
 INDEX_GET
 STORE 5
 LOAD 5
 POP
-@ "<std>/syntax.gaz" 423
+@ "<std>/syntax.gaz" 448
 LOAD 5
 PUSH "\n"
 EQUALS
 JZ ELSE_3
-@ "<std>/syntax.gaz" 424
+@ "<std>/syntax.gaz" 449
 LOAD_THIS
 GET_PROPERTY_EXISTING line
 INC
 SET_FIELD line
 POP
-@ "<std>/syntax.gaz" 423
+@ "<std>/syntax.gaz" 448
 JMP ENDIF_3
 LABEL ELSE_3
-@ "<std>/syntax.gaz" 425
+@ "<std>/syntax.gaz" 450
 LOAD 5
 PUSH "\""
 EQUALS
@@ -7539,23 +7609,23 @@ LABEL OR_TRUE_5
 PUSH true
 LABEL OR_END_5
 JZ ELSE_4
-@ "<std>/syntax.gaz" 426
+@ "<std>/syntax.gaz" 451
 JMP ENDWHILE_2
-@ "<std>/syntax.gaz" 425
+@ "<std>/syntax.gaz" 450
 JMP ENDIF_4
 LABEL ELSE_4
 LABEL ENDIF_4
 LABEL ENDIF_3
-@ "<std>/syntax.gaz" 428
+@ "<std>/syntax.gaz" 453
 LOAD 4
 INC
 STORE 4
 LOAD 4
 POP
-@ "<std>/syntax.gaz" 421
+@ "<std>/syntax.gaz" 446
 JMP WHILE_2
 LABEL ENDWHILE_2
-@ "<std>/syntax.gaz" 430
+@ "<std>/syntax.gaz" 455
 LOAD_FIELD text
 LOAD_FIELD pos
 LOAD 4
@@ -7564,7 +7634,7 @@ SUB
 CALL_BUILTIN slice 3
 CONCAT_ASSIGN 3
 POP
-@ "<std>/syntax.gaz" 431
+@ "<std>/syntax.gaz" 456
 LOAD_THIS
 GET_METHOD skip
 LOAD 4
@@ -7572,7 +7642,7 @@ LOAD_FIELD pos
 SUB
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 433
+@ "<std>/syntax.gaz" 458
 LOAD_FIELD char
 PUSH ""
 EQUALS
@@ -7589,44 +7659,44 @@ LABEL OR_TRUE_9
 PUSH true
 LABEL OR_END_9
 JZ ELSE_8
-@ "<std>/syntax.gaz" 434
+@ "<std>/syntax.gaz" 459
 JMP ENDWHILE_1
-@ "<std>/syntax.gaz" 433
+@ "<std>/syntax.gaz" 458
 JMP ENDIF_8
 LABEL ELSE_8
 LABEL ENDIF_8
-@ "<std>/syntax.gaz" 436
+@ "<std>/syntax.gaz" 461
 LOAD_FIELD char
 PUSH "\\"
 EQUALS
 JZ ELSE_10
-@ "<std>/syntax.gaz" 437
+@ "<std>/syntax.gaz" 462
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 438
+@ "<std>/syntax.gaz" 463
 LOAD_FIELD char
 PUSH ""
 EQUALS
 JZ ELSE_11
-@ "<std>/syntax.gaz" 439
+@ "<std>/syntax.gaz" 464
 JMP ENDWHILE_1
-@ "<std>/syntax.gaz" 438
+@ "<std>/syntax.gaz" 463
 JMP ENDIF_11
 LABEL ELSE_11
 LABEL ENDIF_11
-@ "<std>/syntax.gaz" 441
+@ "<std>/syntax.gaz" 466
 LOAD_THIS
 GET_METHOD escape
 CALL_METHOD 0 escape
 CONCAT_ASSIGN 3
 POP
-@ "<std>/syntax.gaz" 436
+@ "<std>/syntax.gaz" 461
 JMP ENDIF_10
 LABEL ELSE_10
-@ "<std>/syntax.gaz" 442
+@ "<std>/syntax.gaz" 467
 LOAD_FIELD char
 PUSH "$"
 EQUALS
@@ -7644,7 +7714,7 @@ LABEL AND_FALSE_13
 PUSH false
 LABEL AND_END_13
 JZ ELSE_12
-@ "<std>/syntax.gaz" 443
+@ "<std>/syntax.gaz" 468
 NEW_ARRAY
 PUSH "bare"
 ARRAY_PUSH
@@ -7654,7 +7724,7 @@ PUSH 0
 ARRAY_PUSH
 SET_PATH_THIS .interpolations[]
 POP
-@ "<std>/syntax.gaz" 445
+@ "<std>/syntax.gaz" 470
 LOAD 0
 JZ TERNARY_ELSE_14
 PUSH "STRING_START"
@@ -7665,10 +7735,10 @@ LABEL TERNARY_END_14
 LOAD 3
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 442
+@ "<std>/syntax.gaz" 467
 JMP ENDIF_12
 LABEL ELSE_12
-@ "<std>/syntax.gaz" 446
+@ "<std>/syntax.gaz" 471
 LOAD_FIELD char
 PUSH "{"
 EQUALS
@@ -7685,13 +7755,13 @@ LABEL AND_FALSE_16
 PUSH false
 LABEL AND_END_16
 JZ ELSE_15
-@ "<std>/syntax.gaz" 447
+@ "<std>/syntax.gaz" 472
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 448
+@ "<std>/syntax.gaz" 473
 NEW_ARRAY
 PUSH "braces"
 ARRAY_PUSH
@@ -7701,7 +7771,7 @@ PUSH 0
 ARRAY_PUSH
 SET_PATH_THIS .interpolations[]
 POP
-@ "<std>/syntax.gaz" 450
+@ "<std>/syntax.gaz" 475
 LOAD 0
 JZ TERNARY_ELSE_17
 PUSH "STRING_START"
@@ -7712,10 +7782,10 @@ LABEL TERNARY_END_17
 LOAD 3
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 446
+@ "<std>/syntax.gaz" 471
 JMP ENDIF_15
 LABEL ELSE_15
-@ "<std>/syntax.gaz" 451
+@ "<std>/syntax.gaz" 476
 LOAD_FIELD char
 PUSH "{"
 EQUALS
@@ -7730,13 +7800,13 @@ LABEL AND_FALSE_19
 PUSH false
 LABEL AND_END_19
 JZ ELSE_18
-@ "<std>/syntax.gaz" 452
+@ "<std>/syntax.gaz" 477
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 453
+@ "<std>/syntax.gaz" 478
 NEW_ARRAY
 PUSH "constant"
 ARRAY_PUSH
@@ -7746,7 +7816,7 @@ PUSH 0
 ARRAY_PUSH
 SET_PATH_THIS .interpolations[]
 POP
-@ "<std>/syntax.gaz" 455
+@ "<std>/syntax.gaz" 480
 LOAD 0
 JZ TERNARY_ELSE_20
 PUSH "STRING_START"
@@ -7757,28 +7827,28 @@ LABEL TERNARY_END_20
 LOAD 3
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 451
+@ "<std>/syntax.gaz" 476
 JMP ENDIF_18
 LABEL ELSE_18
-@ "<std>/syntax.gaz" 458
+@ "<std>/syntax.gaz" 483
 LOAD_FIELD char
 PUSH "{"
 EQUALS
 JZ ELSE_21
-@ "<std>/syntax.gaz" 459
+@ "<std>/syntax.gaz" 484
 LOAD_THIS
 GET_METHOD refuse_braced_call
 CALL_METHOD 0 refuse_braced_call
 POP
-@ "<std>/syntax.gaz" 458
+@ "<std>/syntax.gaz" 483
 JMP ENDIF_21
 LABEL ELSE_21
 LABEL ENDIF_21
-@ "<std>/syntax.gaz" 461
+@ "<std>/syntax.gaz" 486
 LOAD_FIELD char
 CONCAT_ASSIGN 3
 POP
-@ "<std>/syntax.gaz" 462
+@ "<std>/syntax.gaz" 487
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
@@ -7788,32 +7858,32 @@ LABEL ENDIF_18
 LABEL ENDIF_15
 LABEL ENDIF_12
 LABEL ENDIF_10
-@ "<std>/syntax.gaz" 418
+@ "<std>/syntax.gaz" 443
 JMP WHILE_1
 LABEL ENDWHILE_1
-@ "<std>/syntax.gaz" 466
+@ "<std>/syntax.gaz" 491
 LOAD_FIELD char
 PUSH ""
 EQUALS
 JZ ELSE_22
-@ "<std>/syntax.gaz" 467
+@ "<std>/syntax.gaz" 492
 LOAD_THIS
 GET_METHOD fail
 PUSH "Unterminated string"
 LOAD 1
 CALL_METHOD 2 fail
 POP
-@ "<std>/syntax.gaz" 466
+@ "<std>/syntax.gaz" 491
 JMP ENDIF_22
 LABEL ELSE_22
 LABEL ENDIF_22
-@ "<std>/syntax.gaz" 469
+@ "<std>/syntax.gaz" 494
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 471
+@ "<std>/syntax.gaz" 496
 LOAD 0
 JZ TERNARY_ELSE_23
 PUSH "STRING"
@@ -7824,20 +7894,20 @@ LABEL TERNARY_END_23
 LOAD 3
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 406
+@ "<std>/syntax.gaz" 431
 PUSH null
 RET
 
 fn syntax::Lexer.at_braced_name 0 0
 locals $end
-@ "<std>/syntax.gaz" 480
+@ "<std>/syntax.gaz" 505
 LOAD_THIS
 GET_METHOD braced_name_end
 CALL_METHOD 0 braced_name_end
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 482
+@ "<std>/syntax.gaz" 507
 LOAD 0
 PUSH 0
 GE
@@ -7854,20 +7924,20 @@ LABEL AND_FALSE_0
 PUSH false
 LABEL AND_END_0
 RET
-@ "<std>/syntax.gaz" 479
+@ "<std>/syntax.gaz" 504
 PUSH null
 RET
 
 fn syntax::Lexer.refuse_braced_call 0 0
 locals $end $name
-@ "<std>/syntax.gaz" 491
+@ "<std>/syntax.gaz" 516
 LOAD_THIS
 GET_METHOD braced_name_end
 CALL_METHOD 0 braced_name_end
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 492
+@ "<std>/syntax.gaz" 517
 LOAD 0
 PUSH 0
 LT
@@ -7886,14 +7956,14 @@ LABEL OR_TRUE_1
 PUSH true
 LABEL OR_END_1
 JZ ELSE_0
-@ "<std>/syntax.gaz" 493
+@ "<std>/syntax.gaz" 518
 PUSH null
 RET
-@ "<std>/syntax.gaz" 492
+@ "<std>/syntax.gaz" 517
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 495
+@ "<std>/syntax.gaz" 520
 LOAD_FIELD text
 LOAD_FIELD pos
 PUSH 1
@@ -7907,7 +7977,7 @@ CALL_BUILTIN slice 3
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 496
+@ "<std>/syntax.gaz" 521
 LOAD_THIS
 GET_METHOD fail
 PUSH "A call doesn't interpolate in bare braces: assign "
@@ -7921,13 +7991,13 @@ PUSH "( for the text"
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 490
+@ "<std>/syntax.gaz" 515
 PUSH null
 RET
 
 fn syntax::Lexer.braced_name_end 0 0
 locals $i
-@ "<std>/syntax.gaz" 504
+@ "<std>/syntax.gaz" 529
 LOAD_FIELD pos
 PUSH 1
 ADD
@@ -7935,7 +8005,7 @@ STORE 0
 LOAD 0
 POP
 LABEL WHILE_0
-@ "<std>/syntax.gaz" 505
+@ "<std>/syntax.gaz" 530
 LOAD_THIS
 GET_METHOD is_name_start
 LOAD_FIELD text
@@ -7944,7 +8014,7 @@ CALL chars::char_at 2
 CALL_METHOD 1 is_name_start
 JZ ENDWHILE_0
 LABEL WHILE_1
-@ "<std>/syntax.gaz" 506
+@ "<std>/syntax.gaz" 531
 LOAD 0
 LOAD_FIELD length
 LT
@@ -7961,16 +8031,16 @@ LABEL AND_FALSE_2
 PUSH false
 LABEL AND_END_2
 JZ ENDWHILE_1
-@ "<std>/syntax.gaz" 507
+@ "<std>/syntax.gaz" 532
 LOAD 0
 INC
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 506
+@ "<std>/syntax.gaz" 531
 JMP WHILE_1
 LABEL ENDWHILE_1
-@ "<std>/syntax.gaz" 509
+@ "<std>/syntax.gaz" 534
 LOAD_FIELD text
 LOAD 0
 CALL chars::char_at 2
@@ -7993,65 +8063,65 @@ LABEL OR_TRUE_4
 PUSH true
 LABEL OR_END_4
 JZ ELSE_3
-@ "<std>/syntax.gaz" 510
+@ "<std>/syntax.gaz" 535
 LOAD 0
 RET
-@ "<std>/syntax.gaz" 509
+@ "<std>/syntax.gaz" 534
 JMP ENDIF_3
 LABEL ELSE_3
 LABEL ENDIF_3
-@ "<std>/syntax.gaz" 512
+@ "<std>/syntax.gaz" 537
 LOAD 0
 PUSH 2
 ADD
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 505
+@ "<std>/syntax.gaz" 530
 JMP WHILE_0
 LABEL ENDWHILE_0
-@ "<std>/syntax.gaz" 515
+@ "<std>/syntax.gaz" 540
 PUSH 1
 NEG
 RET
-@ "<std>/syntax.gaz" 503
+@ "<std>/syntax.gaz" 528
 PUSH null
 RET
 
 fn syntax::Lexer.interpolated_index 0 0
 locals $line $key $digits $int $tokens $#foreach_array_1 $#foreach_position_1 $token
-@ "<std>/syntax.gaz" 524
+@ "<std>/syntax.gaz" 549
 LOAD_FIELD line
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 525
+@ "<std>/syntax.gaz" 550
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 527
+@ "<std>/syntax.gaz" 552
 PUSH null
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 528
+@ "<std>/syntax.gaz" 553
 LOAD_FIELD char
 PUSH "$"
 EQUALS
 JZ ELSE_0
-@ "<std>/syntax.gaz" 529
+@ "<std>/syntax.gaz" 554
 LOAD_THIS
 GET_METHOD var_identifier
 CALL_METHOD 0 var_identifier
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 528
+@ "<std>/syntax.gaz" 553
 JMP ENDIF_0
 LABEL ELSE_0
-@ "<std>/syntax.gaz" 530
+@ "<std>/syntax.gaz" 555
 LOAD_FIELD char
 CALL chars::is_digit 1
 NOT
@@ -8067,31 +8137,31 @@ LABEL OR_TRUE_2
 PUSH true
 LABEL OR_END_2
 JZ ELSE_1
-@ "<std>/syntax.gaz" 531
+@ "<std>/syntax.gaz" 556
 LOAD_FIELD char
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 532
+@ "<std>/syntax.gaz" 557
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 533
+@ "<std>/syntax.gaz" 558
 LOAD_THIS
 GET_METHOD read_digits
 CALL_METHOD 0 read_digits
 CONCAT_ASSIGN 2
 POP
-@ "<std>/syntax.gaz" 535
+@ "<std>/syntax.gaz" 560
 LOAD 2
 PUSH null
 CALL_BUILTIN to_int 2
 STORE 3
 LOAD 3
 POP
-@ "<std>/syntax.gaz" 536
+@ "<std>/syntax.gaz" 561
 LOAD 3
 PUSH null
 NOT_EQUALS
@@ -8119,16 +8189,16 @@ LABEL TERNARY_END_3
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 530
+@ "<std>/syntax.gaz" 555
 JMP ENDIF_1
 LABEL ELSE_1
-@ "<std>/syntax.gaz" 537
+@ "<std>/syntax.gaz" 562
 LOAD_THIS
 GET_METHOD is_name_start
 LOAD_FIELD char
 CALL_METHOD 1 is_name_start
 JZ ELSE_5
-@ "<std>/syntax.gaz" 538
+@ "<std>/syntax.gaz" 563
 PUSH "STRING"
 LOAD_THIS
 GET_METHOD read_word
@@ -8137,13 +8207,13 @@ NEW syntax::Token 2
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 537
+@ "<std>/syntax.gaz" 562
 JMP ENDIF_5
 LABEL ELSE_5
 LABEL ENDIF_5
 LABEL ENDIF_1
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 541
+@ "<std>/syntax.gaz" 566
 LOAD 1
 PUSH null
 EQUALS
@@ -8173,24 +8243,24 @@ LABEL OR_TRUE_7
 PUSH true
 LABEL OR_END_7
 JZ ELSE_6
-@ "<std>/syntax.gaz" 542
+@ "<std>/syntax.gaz" 567
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid array index in interpolated string: use \"\{\$name[...]}\" for anything but [0], [-1], [key] or [\$i]"
 LOAD 0
 CALL_METHOD 2 fail
 POP
-@ "<std>/syntax.gaz" 541
+@ "<std>/syntax.gaz" 566
 JMP ENDIF_6
 LABEL ELSE_6
 LABEL ENDIF_6
-@ "<std>/syntax.gaz" 544
+@ "<std>/syntax.gaz" 569
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 546
+@ "<std>/syntax.gaz" 571
 NEW_ARRAY
 PUSH "LEFT_BRACKET"
 PUSH "["
@@ -8205,7 +8275,7 @@ ARRAY_PUSH
 STORE 4
 LOAD 4
 POP
-@ "<std>/syntax.gaz" 547
+@ "<std>/syntax.gaz" 572
 LOAD 4
 FOREACH_CHECK
 STORE 5
@@ -8214,38 +8284,38 @@ STORE 6
 LABEL FOREACH_9
 FOREACH_NEXT 5 6 ENDFOREACH_9
 STORE 7
-@ "<std>/syntax.gaz" 548
+@ "<std>/syntax.gaz" 573
 LOAD 0
 SET_PATH .line 7
 POP
-@ "<std>/syntax.gaz" 547
+@ "<std>/syntax.gaz" 572
 JMP FOREACH_9
 LABEL ENDFOREACH_9
-@ "<std>/syntax.gaz" 551
+@ "<std>/syntax.gaz" 576
 LOAD 4
 RET
-@ "<std>/syntax.gaz" 523
+@ "<std>/syntax.gaz" 548
 PUSH null
 RET
 
 fn syntax::Lexer.escape 0 0
 locals $c $hex $code_point
-@ "<std>/syntax.gaz" 556
+@ "<std>/syntax.gaz" 581
 LOAD_FIELD char
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 557
+@ "<std>/syntax.gaz" 582
 LOAD_THIS
 GET_METHOD advance
 CALL_METHOD 0 advance
 POP
-@ "<std>/syntax.gaz" 559
+@ "<std>/syntax.gaz" 584
 LOAD 0
 PUSH "x"
 EQUALS
 JZ ELSE_0
-@ "<std>/syntax.gaz" 560
+@ "<std>/syntax.gaz" 585
 LOAD_THIS
 GET_METHOD read_hex
 PUSH 2
@@ -8253,13 +8323,13 @@ CALL_METHOD 1 read_hex
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 561
+@ "<std>/syntax.gaz" 586
 LOAD 1
 CALL_BUILTIN len 1
 PUSH 2
 NOT_EQUALS
 JZ ELSE_1
-@ "<std>/syntax.gaz" 562
+@ "<std>/syntax.gaz" 587
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid escape \\x"
@@ -8269,27 +8339,27 @@ PUSH ": expected two hex digits"
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 561
+@ "<std>/syntax.gaz" 586
 JMP ENDIF_1
 LABEL ELSE_1
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 565
+@ "<std>/syntax.gaz" 590
 LOAD_THIS
 GET_METHOD hex_value
 LOAD 1
 CALL_METHOD 1 hex_value
 CALL_BUILTIN chr 1
 RET
-@ "<std>/syntax.gaz" 559
+@ "<std>/syntax.gaz" 584
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 568
+@ "<std>/syntax.gaz" 593
 LOAD 0
 PUSH "u"
 EQUALS
 JZ ELSE_2
-@ "<std>/syntax.gaz" 569
+@ "<std>/syntax.gaz" 594
 LOAD_FIELD char
 PUSH "{"
 EQUALS
@@ -8304,22 +8374,22 @@ LABEL TERNARY_END_3
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 570
+@ "<std>/syntax.gaz" 595
 LOAD 1
 PUSH null
 EQUALS
 JZ ELSE_4
-@ "<std>/syntax.gaz" 571
+@ "<std>/syntax.gaz" 596
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid escape \\u: expected \\u{...} with 1 to 6 hex digits"
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 570
+@ "<std>/syntax.gaz" 595
 JMP ENDIF_4
 LABEL ELSE_4
 LABEL ENDIF_4
-@ "<std>/syntax.gaz" 573
+@ "<std>/syntax.gaz" 598
 LOAD_THIS
 GET_METHOD hex_value
 LOAD 1
@@ -8327,7 +8397,7 @@ CALL_METHOD 1 hex_value
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 574
+@ "<std>/syntax.gaz" 599
 LOAD 2
 PUSH 1114111
 GT
@@ -8354,7 +8424,7 @@ LABEL OR_TRUE_6
 PUSH true
 LABEL OR_END_6
 JZ ELSE_5
-@ "<std>/syntax.gaz" 575
+@ "<std>/syntax.gaz" 600
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid escape \\u{"
@@ -8364,21 +8434,21 @@ PUSH "}: not a Unicode code point"
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 574
+@ "<std>/syntax.gaz" 599
 JMP ENDIF_5
 LABEL ELSE_5
 LABEL ENDIF_5
-@ "<std>/syntax.gaz" 578
+@ "<std>/syntax.gaz" 603
 LOAD_THIS
 GET_METHOD utf8
 LOAD 2
 CALL_METHOD 1 utf8
 RET
-@ "<std>/syntax.gaz" 568
+@ "<std>/syntax.gaz" 593
 JMP ENDIF_2
 LABEL ELSE_2
 LABEL ENDIF_2
-@ "<std>/syntax.gaz" 581
+@ "<std>/syntax.gaz" 606
 LOAD 0
 PUSH "0"
 EQUALS
@@ -8392,7 +8462,7 @@ LABEL AND_FALSE_9
 PUSH false
 LABEL AND_END_9
 JZ ELSE_8
-@ "<std>/syntax.gaz" 582
+@ "<std>/syntax.gaz" 607
 LOAD_THIS
 GET_METHOD fail
 PUSH "Octal escapes are not supported: \\0"
@@ -8402,11 +8472,11 @@ PUSH " (use \\x)"
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 581
+@ "<std>/syntax.gaz" 606
 JMP ENDIF_8
 LABEL ELSE_8
 LABEL ENDIF_8
-@ "<std>/syntax.gaz" 585
+@ "<std>/syntax.gaz" 610
 PUSH {"n" => "\n", "t" => "\t", "r" => "\r", "v" => "\v", "f" => "\f", "e" => "\e", "0" => "\x00", "\\" => "\\", "\"" => "\"", "$" => "$", "{" => "{"}
 LOAD 0
 INDEX_GET_QUIET
@@ -8421,19 +8491,19 @@ CONCAT
 CALL_METHOD 1 fail
 LABEL COALESCE_END_10
 RET
-@ "<std>/syntax.gaz" 555
+@ "<std>/syntax.gaz" 580
 PUSH null
 RET
 
 fn syntax::Lexer.read_braced_hex 0 0
 locals $hex
-@ "<std>/syntax.gaz" 590
+@ "<std>/syntax.gaz" 615
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 591
+@ "<std>/syntax.gaz" 616
 LOAD_THIS
 GET_METHOD read_hex
 PUSH 7
@@ -8441,7 +8511,7 @@ CALL_METHOD 1 read_hex
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 592
+@ "<std>/syntax.gaz" 617
 LOAD_FIELD char
 PUSH "}"
 NOT_EQUALS
@@ -8471,47 +8541,47 @@ LABEL OR_TRUE_1
 PUSH true
 LABEL OR_END_1
 JZ ELSE_0
-@ "<std>/syntax.gaz" 593
+@ "<std>/syntax.gaz" 618
 PUSH null
 RET
-@ "<std>/syntax.gaz" 592
+@ "<std>/syntax.gaz" 617
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 595
+@ "<std>/syntax.gaz" 620
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 597
+@ "<std>/syntax.gaz" 622
 LOAD 0
 RET
-@ "<std>/syntax.gaz" 589
+@ "<std>/syntax.gaz" 614
 PUSH null
 RET
 
 fn syntax::Lexer.utf8 1 1
 locals $code_point
-@ "<std>/syntax.gaz" 602
+@ "<std>/syntax.gaz" 627
 LOAD 0
 PUSH 128
 LT
 JZ ELSE_0
-@ "<std>/syntax.gaz" 603
+@ "<std>/syntax.gaz" 628
 LOAD 0
 CALL_BUILTIN chr 1
 RET
-@ "<std>/syntax.gaz" 602
+@ "<std>/syntax.gaz" 627
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 605
+@ "<std>/syntax.gaz" 630
 LOAD 0
 PUSH 2048
 LT
 JZ ELSE_1
-@ "<std>/syntax.gaz" 606
+@ "<std>/syntax.gaz" 631
 PUSH 192
 LOAD 0
 PUSH 6
@@ -8526,16 +8596,16 @@ BIT_OR
 CALL_BUILTIN chr 1
 CONCAT
 RET
-@ "<std>/syntax.gaz" 605
+@ "<std>/syntax.gaz" 630
 JMP ENDIF_1
 LABEL ELSE_1
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 608
+@ "<std>/syntax.gaz" 633
 LOAD 0
 PUSH 65536
 LT
 JZ ELSE_2
-@ "<std>/syntax.gaz" 609
+@ "<std>/syntax.gaz" 634
 PUSH 224
 LOAD 0
 PUSH 12
@@ -8559,11 +8629,11 @@ BIT_OR
 CALL_BUILTIN chr 1
 CONCAT
 RET
-@ "<std>/syntax.gaz" 608
+@ "<std>/syntax.gaz" 633
 JMP ENDIF_2
 LABEL ELSE_2
 LABEL ENDIF_2
-@ "<std>/syntax.gaz" 612
+@ "<std>/syntax.gaz" 637
 PUSH 240
 LOAD 0
 PUSH 18
@@ -8579,7 +8649,7 @@ BIT_AND
 BIT_OR
 CALL_BUILTIN chr 1
 CONCAT
-@ "<std>/syntax.gaz" 613
+@ "<std>/syntax.gaz" 638
 PUSH 128
 LOAD 0
 PUSH 6
@@ -8596,42 +8666,42 @@ BIT_AND
 BIT_OR
 CALL_BUILTIN chr 1
 CONCAT
-@ "<std>/syntax.gaz" 612
+@ "<std>/syntax.gaz" 637
 RET
-@ "<std>/syntax.gaz" 601
+@ "<std>/syntax.gaz" 626
 PUSH null
 RET
 
 fn syntax::Lexer.single_quoted_string 0 0
 locals $start_line $result $i $from $c
-@ "<std>/syntax.gaz" 618
+@ "<std>/syntax.gaz" 643
 LOAD_FIELD line
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 619
+@ "<std>/syntax.gaz" 644
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 621
+@ "<std>/syntax.gaz" 646
 PUSH ""
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 622
+@ "<std>/syntax.gaz" 647
 LOAD_FIELD pos
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 624
+@ "<std>/syntax.gaz" 649
 LOAD 2
 STORE 3
 LOAD 3
 POP
 LABEL WHILE_0
-@ "<std>/syntax.gaz" 625
+@ "<std>/syntax.gaz" 650
 LOAD 2
 LOAD_FIELD length
 LT
@@ -8648,28 +8718,28 @@ LABEL AND_FALSE_1
 PUSH false
 LABEL AND_END_1
 JZ ENDWHILE_0
-@ "<std>/syntax.gaz" 626
+@ "<std>/syntax.gaz" 651
 LOAD_FIELD text
 LOAD 2
 INDEX_GET
 STORE 4
 LOAD 4
 POP
-@ "<std>/syntax.gaz" 627
+@ "<std>/syntax.gaz" 652
 LOAD 4
 PUSH "\n"
 EQUALS
 JZ ELSE_2
-@ "<std>/syntax.gaz" 628
+@ "<std>/syntax.gaz" 653
 LOAD_THIS
 GET_PROPERTY_EXISTING line
 INC
 SET_FIELD line
 POP
-@ "<std>/syntax.gaz" 627
+@ "<std>/syntax.gaz" 652
 JMP ENDIF_2
 LABEL ELSE_2
-@ "<std>/syntax.gaz" 629
+@ "<std>/syntax.gaz" 654
 LOAD 4
 PUSH "\\"
 EQUALS
@@ -8716,7 +8786,7 @@ LABEL AND_FALSE_4
 PUSH false
 LABEL AND_END_4
 JZ ELSE_3
-@ "<std>/syntax.gaz" 631
+@ "<std>/syntax.gaz" 656
 LOAD_FIELD text
 LOAD 3
 LOAD 2
@@ -8725,48 +8795,48 @@ SUB
 CALL_BUILTIN slice 3
 CONCAT_ASSIGN 1
 POP
-@ "<std>/syntax.gaz" 632
+@ "<std>/syntax.gaz" 657
 LOAD 2
 INC
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 633
+@ "<std>/syntax.gaz" 658
 LOAD 2
 STORE 3
 LOAD 3
 POP
-@ "<std>/syntax.gaz" 629
+@ "<std>/syntax.gaz" 654
 JMP ENDIF_3
 LABEL ELSE_3
 LABEL ENDIF_3
 LABEL ENDIF_2
-@ "<std>/syntax.gaz" 635
+@ "<std>/syntax.gaz" 660
 LOAD 2
 INC
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 625
+@ "<std>/syntax.gaz" 650
 JMP WHILE_0
 LABEL ENDWHILE_0
-@ "<std>/syntax.gaz" 638
+@ "<std>/syntax.gaz" 663
 LOAD 2
 LOAD_FIELD length
 GE
 JZ ELSE_7
-@ "<std>/syntax.gaz" 639
+@ "<std>/syntax.gaz" 664
 LOAD_THIS
 GET_METHOD fail
 PUSH "Unterminated string"
 LOAD 0
 CALL_METHOD 2 fail
 POP
-@ "<std>/syntax.gaz" 638
+@ "<std>/syntax.gaz" 663
 JMP ENDIF_7
 LABEL ELSE_7
 LABEL ENDIF_7
-@ "<std>/syntax.gaz" 641
+@ "<std>/syntax.gaz" 666
 LOAD_FIELD text
 LOAD 3
 LOAD 2
@@ -8775,7 +8845,7 @@ SUB
 CALL_BUILTIN slice 3
 CONCAT_ASSIGN 1
 POP
-@ "<std>/syntax.gaz" 642
+@ "<std>/syntax.gaz" 667
 LOAD_THIS
 GET_METHOD skip
 LOAD 2
@@ -8785,23 +8855,23 @@ LOAD_FIELD pos
 SUB
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 644
+@ "<std>/syntax.gaz" 669
 LOAD 1
 RET
-@ "<std>/syntax.gaz" 617
+@ "<std>/syntax.gaz" 642
 PUSH null
 RET
 
 fn syntax::Lexer.identifier 0 0
 locals $word $keyword
-@ "<std>/syntax.gaz" 653
+@ "<std>/syntax.gaz" 678
 LOAD_THIS
 GET_METHOD read_word
 CALL_METHOD 0 read_word
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 654
+@ "<std>/syntax.gaz" 679
 PUSH {"echo" => "ECHO", "if" => "IF", "else" => "ELSE", "while" => "WHILE", "for" => "FOR", "foreach" => "FOREACH", "as" => "AS", "break" => "BREAK", "continue" => "CONTINUE", "fn" => "FN", "return" => "RETURN", "null" => "NULL", "delete" => "DELETE", "match" => "MATCH", "default" => "DEFAULT", "const" => "CONST", "include" => "INCLUDE", "import" => "IMPORT", "try" => "TRY", "catch" => "CATCH", "finally" => "FINALLY", "throw" => "THROW", "true" => "TRUE", "false" => "FALSE", "kind" => "KIND", "extends" => "EXTENDS", "abstract" => "ABSTRACT", "interface" => "INTERFACE", "implements" => "IMPLEMENTS", "final" => "FINAL", "readonly" => "READONLY", "enum" => "ENUM", "namespace" => "NAMESPACE", "use" => "USE", "pub" => "PUB", "kin" => "KIN", "static" => "STATIC", "shared" => "SHARED", "with" => "WITH"}
 LOAD 0
 INDEX_GET_QUIET
@@ -8811,40 +8881,40 @@ LABEL COALESCE_END_0
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 655
+@ "<std>/syntax.gaz" 680
 LOAD 1
 PUSH null
 NOT_EQUALS
 JZ ELSE_1
-@ "<std>/syntax.gaz" 656
+@ "<std>/syntax.gaz" 681
 LOAD 1
 LOAD 0
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 655
+@ "<std>/syntax.gaz" 680
 JMP ENDIF_1
 LABEL ELSE_1
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 658
+@ "<std>/syntax.gaz" 683
 LOAD_FIELD char
 PUSH "\""
 EQUALS
 JZ ELSE_2
-@ "<std>/syntax.gaz" 659
+@ "<std>/syntax.gaz" 684
 PUSH "TAG"
 LOAD 0
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 658
+@ "<std>/syntax.gaz" 683
 JMP ENDIF_2
 LABEL ELSE_2
 LABEL ENDIF_2
-@ "<std>/syntax.gaz" 661
+@ "<std>/syntax.gaz" 686
 LOAD_FIELD char
 PUSH "'"
 EQUALS
 JZ ELSE_3
-@ "<std>/syntax.gaz" 662
+@ "<std>/syntax.gaz" 687
 LOAD_THIS
 GET_METHOD fail
 PUSH "A tag takes a double-quoted string: write "
@@ -8858,22 +8928,22 @@ PUSH "'...'"
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 661
+@ "<std>/syntax.gaz" 686
 JMP ENDIF_3
 LABEL ELSE_3
 LABEL ENDIF_3
-@ "<std>/syntax.gaz" 665
+@ "<std>/syntax.gaz" 690
 PUSH "IDENTIFIER"
 LOAD 0
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 652
+@ "<std>/syntax.gaz" 677
 PUSH null
 RET
 
 fn syntax::Lexer.var_identifier 0 0
 locals $type $sigil
-@ "<std>/syntax.gaz" 670
+@ "<std>/syntax.gaz" 695
 LOAD_FIELD char
 PUSH "@"
 EQUALS
@@ -8886,18 +8956,18 @@ LABEL TERNARY_END_0
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 671
+@ "<std>/syntax.gaz" 696
 LOAD_FIELD char
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 672
+@ "<std>/syntax.gaz" 697
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 673
+@ "<std>/syntax.gaz" 698
 LOAD_FIELD template
 JZ AND_FALSE_3
 LOAD 1
@@ -8921,29 +8991,29 @@ LABEL AND_FALSE_2
 PUSH false
 LABEL AND_END_2
 JZ ELSE_1
-@ "<std>/syntax.gaz" 674
+@ "<std>/syntax.gaz" 699
 LOAD_THIS
 GET_METHOD skip
 PUSH 5
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 676
+@ "<std>/syntax.gaz" 701
 LOAD 0
 PUSH "$#html"
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 673
+@ "<std>/syntax.gaz" 698
 JMP ENDIF_1
 LABEL ELSE_1
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 680
+@ "<std>/syntax.gaz" 705
 LOAD_THIS
 GET_METHOD is_name_start
 LOAD_FIELD char
 CALL_METHOD 1 is_name_start
 NOT
 JZ ELSE_4
-@ "<std>/syntax.gaz" 681
+@ "<std>/syntax.gaz" 706
 LOAD_THIS
 GET_METHOD fail
 PUSH "Invalid variable name: "
@@ -8955,11 +9025,11 @@ CALL_METHOD 0 read_word
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 680
+@ "<std>/syntax.gaz" 705
 JMP ENDIF_4
 LABEL ELSE_4
 LABEL ENDIF_4
-@ "<std>/syntax.gaz" 684
+@ "<std>/syntax.gaz" 709
 LOAD 0
 LOAD 1
 LOAD_THIS
@@ -8968,39 +9038,39 @@ CALL_METHOD 0 read_word
 CONCAT
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 669
+@ "<std>/syntax.gaz" 694
 PUSH null
 RET
 
 fn syntax::Lexer.hash 0 0
 locals $parent $sigil
-@ "<std>/syntax.gaz" 689
+@ "<std>/syntax.gaz" 714
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 690
+@ "<std>/syntax.gaz" 715
 LOAD_FIELD char
 PUSH "#"
 EQUALS
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 691
+@ "<std>/syntax.gaz" 716
 LOAD 0
 JZ ELSE_0
-@ "<std>/syntax.gaz" 692
+@ "<std>/syntax.gaz" 717
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 691
+@ "<std>/syntax.gaz" 716
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 694
+@ "<std>/syntax.gaz" 719
 LOAD 0
 JZ TERNARY_ELSE_1
 PUSH "##"
@@ -9011,13 +9081,13 @@ LABEL TERNARY_END_1
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 695
+@ "<std>/syntax.gaz" 720
 LOAD_THIS
 GET_METHOD is_name_start
 LOAD_FIELD char
 CALL_METHOD 1 is_name_start
 JZ ELSE_2
-@ "<std>/syntax.gaz" 696
+@ "<std>/syntax.gaz" 721
 LOAD 0
 JZ TERNARY_ELSE_3
 PUSH "PARENT_IDENTIFIER"
@@ -9032,11 +9102,11 @@ CALL_METHOD 0 read_word
 CONCAT
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 695
+@ "<std>/syntax.gaz" 720
 JMP ENDIF_2
 LABEL ELSE_2
 LABEL ENDIF_2
-@ "<std>/syntax.gaz" 699
+@ "<std>/syntax.gaz" 724
 LOAD 0
 JZ TERNARY_ELSE_4
 PUSH "PARENT"
@@ -9047,59 +9117,87 @@ LABEL TERNARY_END_4
 LOAD 1
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 688
+@ "<std>/syntax.gaz" 713
 PUSH null
+RET
+
+fn syntax::Lexer.place 0 0
+locals
+@ "<std>/syntax.gaz" 733
+LOAD_FIELD queued_tokens
+CALL_BUILTIN len 1
+PUSH 0
+GT
+JZ ELSE_0
+@ "<std>/syntax.gaz" 734
+PUSH null
+CHECK_RETURN syntax::Place|null
+RET
+@ "<std>/syntax.gaz" 733
+JMP ENDIF_0
+LABEL ELSE_0
+LABEL ENDIF_0
+@ "<std>/syntax.gaz" 737
+LOAD_FIELD pos
+LOAD_FIELD line
+LOAD_FIELD interpolations
+NEW syntax::Place 3
+CHECK_RETURN syntax::Place|null
+RET
+@ "<std>/syntax.gaz" 732
+PUSH null
+CHECK_RETURN syntax::Place|null
 RET
 
 fn syntax::Lexer.span 0 0
 locals
-@ "<std>/syntax.gaz" 709
+@ "<std>/syntax.gaz" 747
 NEW_ARRAY
 LOAD_FIELD start
 ARRAY_PUSH
 LOAD_FIELD pos
 ARRAY_PUSH
 RET
-@ "<std>/syntax.gaz" 708
+@ "<std>/syntax.gaz" 746
 PUSH null
 RET
 
 fn syntax::Lexer.get_next_token 0 0
 locals $token $line $last $state
-@ "<std>/syntax.gaz" 717
+@ "<std>/syntax.gaz" 755
 LOAD_FIELD pos
 SET_FIELD start
 POP
-@ "<std>/syntax.gaz" 718
+@ "<std>/syntax.gaz" 756
 LOAD_FIELD queued_tokens
 CALL_BUILTIN len 1
 PUSH 0
 GT
 JZ ELSE_0
-@ "<std>/syntax.gaz" 719
+@ "<std>/syntax.gaz" 757
 LOAD_FIELD queued_tokens
 PUSH 0
 INDEX_GET
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 720
+@ "<std>/syntax.gaz" 758
 PUSH 0
 KEY_CHECK
 DELETE_PATH_THIS .queued_tokens[k]
-@ "<std>/syntax.gaz" 722
+@ "<std>/syntax.gaz" 760
 LOAD 0
 RET
-@ "<std>/syntax.gaz" 718
+@ "<std>/syntax.gaz" 756
 JMP ENDIF_0
 LABEL ELSE_0
 LABEL ENDIF_0
-@ "<std>/syntax.gaz" 725
+@ "<std>/syntax.gaz" 763
 LOAD_FIELD line
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 726
+@ "<std>/syntax.gaz" 764
 LOAD_FIELD interpolations
 CALL_BUILTIN len 1
 PUSH 1
@@ -9107,7 +9205,7 @@ SUB
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 727
+@ "<std>/syntax.gaz" 765
 LOAD 2
 PUSH 0
 LT
@@ -9124,12 +9222,12 @@ LABEL TERNARY_END_1
 STORE 3
 LOAD 3
 POP
-@ "<std>/syntax.gaz" 729
+@ "<std>/syntax.gaz" 767
 LOAD 3
 PUSH "bare"
 EQUALS
 JZ ELSE_2
-@ "<std>/syntax.gaz" 731
+@ "<std>/syntax.gaz" 769
 LOAD 2
 KEY_CHECK
 PUSH 0
@@ -9137,37 +9235,37 @@ KEY_CHECK
 PUSH "after_bare"
 SET_PATH_THIS .interpolations[k][k]
 POP
-@ "<std>/syntax.gaz" 732
+@ "<std>/syntax.gaz" 770
 LOAD_THIS
 GET_METHOD var_identifier
 CALL_METHOD 0 var_identifier
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 733
+@ "<std>/syntax.gaz" 771
 LOAD_FIELD char
 PUSH "["
 EQUALS
 JZ ELSE_3
-@ "<std>/syntax.gaz" 734
+@ "<std>/syntax.gaz" 772
 LOAD_THIS
 GET_METHOD interpolated_index
 CALL_METHOD 0 interpolated_index
 SET_FIELD queued_tokens
 POP
-@ "<std>/syntax.gaz" 733
+@ "<std>/syntax.gaz" 771
 JMP ENDIF_3
 LABEL ELSE_3
 LABEL ENDIF_3
-@ "<std>/syntax.gaz" 729
+@ "<std>/syntax.gaz" 767
 JMP ENDIF_2
 LABEL ELSE_2
-@ "<std>/syntax.gaz" 736
+@ "<std>/syntax.gaz" 774
 LOAD 3
 PUSH "after_bare"
 EQUALS
 JZ ELSE_4
-@ "<std>/syntax.gaz" 737
+@ "<std>/syntax.gaz" 775
 LOAD_THIS
 GET_METHOD string_part
 PUSH false
@@ -9175,15 +9273,15 @@ CALL_METHOD 1 string_part
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 736
+@ "<std>/syntax.gaz" 774
 JMP ENDIF_4
 LABEL ELSE_4
-@ "<std>/syntax.gaz" 738
+@ "<std>/syntax.gaz" 776
 LOAD 3
 PUSH "constant"
 EQUALS
 JZ ELSE_5
-@ "<std>/syntax.gaz" 742
+@ "<std>/syntax.gaz" 780
 PUSH "IDENTIFIER"
 LOAD_THIS
 GET_METHOD read_word
@@ -9192,7 +9290,7 @@ NEW syntax::Token 2
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 743
+@ "<std>/syntax.gaz" 781
 LOAD 2
 KEY_CHECK
 PUSH 0
@@ -9208,28 +9306,28 @@ PUSH "braces"
 LABEL TERNARY_END_6
 SET_PATH_THIS .interpolations[k][k]
 POP
-@ "<std>/syntax.gaz" 738
+@ "<std>/syntax.gaz" 776
 JMP ENDIF_5
 LABEL ELSE_5
-@ "<std>/syntax.gaz" 744
+@ "<std>/syntax.gaz" 782
 LOAD 3
 PUSH "constant_colons"
 EQUALS
 JZ ELSE_7
-@ "<std>/syntax.gaz" 745
+@ "<std>/syntax.gaz" 783
 LOAD_THIS
 GET_METHOD skip
 PUSH 2
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 746
+@ "<std>/syntax.gaz" 784
 PUSH "DOUBLE_COLON"
 PUSH "::"
 NEW syntax::Token 2
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 747
+@ "<std>/syntax.gaz" 785
 LOAD 2
 KEY_CHECK
 PUSH 0
@@ -9237,24 +9335,24 @@ KEY_CHECK
 PUSH "constant"
 SET_PATH_THIS .interpolations[k][k]
 POP
-@ "<std>/syntax.gaz" 744
+@ "<std>/syntax.gaz" 782
 JMP ENDIF_7
 LABEL ELSE_7
-@ "<std>/syntax.gaz" 749
+@ "<std>/syntax.gaz" 787
 LOAD_THIS
 GET_METHOD skip_ignored
 CALL_METHOD 0 skip_ignored
 POP
-@ "<std>/syntax.gaz" 750
+@ "<std>/syntax.gaz" 788
 LOAD_FIELD pos
 SET_FIELD start
 POP
-@ "<std>/syntax.gaz" 751
+@ "<std>/syntax.gaz" 789
 LOAD_FIELD line
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 752
+@ "<std>/syntax.gaz" 790
 LOAD_THIS
 GET_METHOD scan_token
 CALL_METHOD 0 scan_token
@@ -9265,29 +9363,29 @@ LABEL ENDIF_7
 LABEL ENDIF_5
 LABEL ENDIF_4
 LABEL ENDIF_2
-@ "<std>/syntax.gaz" 754
+@ "<std>/syntax.gaz" 792
 LOAD 1
 SET_PATH .line 0
 POP
-@ "<std>/syntax.gaz" 756
+@ "<std>/syntax.gaz" 794
 LOAD 0
 RET
-@ "<std>/syntax.gaz" 716
+@ "<std>/syntax.gaz" 754
 PUSH null
 RET
 
 fn syntax::Lexer.skip_ignored 0 0
 locals $c
 LABEL WHILE_0
-@ "<std>/syntax.gaz" 761
+@ "<std>/syntax.gaz" 799
 PUSH true
 JZ ENDWHILE_0
-@ "<std>/syntax.gaz" 762
+@ "<std>/syntax.gaz" 800
 LOAD_FIELD char
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 763
+@ "<std>/syntax.gaz" 801
 LOAD 0
 PUSH " "
 EQUALS
@@ -9328,77 +9426,77 @@ LABEL OR_TRUE_2
 PUSH true
 LABEL OR_END_2
 JZ ELSE_1
-@ "<std>/syntax.gaz" 764
+@ "<std>/syntax.gaz" 802
 LOAD_THIS
 GET_METHOD skip_whitespace
 CALL_METHOD 0 skip_whitespace
 POP
-@ "<std>/syntax.gaz" 763
+@ "<std>/syntax.gaz" 801
 JMP ENDIF_1
 LABEL ELSE_1
-@ "<std>/syntax.gaz" 765
+@ "<std>/syntax.gaz" 803
 LOAD 0
 PUSH "/"
 NOT_EQUALS
 JZ ELSE_5
-@ "<std>/syntax.gaz" 766
+@ "<std>/syntax.gaz" 804
 PUSH null
 RET
-@ "<std>/syntax.gaz" 765
+@ "<std>/syntax.gaz" 803
 JMP ENDIF_5
 LABEL ELSE_5
-@ "<std>/syntax.gaz" 767
+@ "<std>/syntax.gaz" 805
 LOAD_THIS
 GET_METHOD peek
 CALL_METHOD 0 peek
 PUSH "/"
 EQUALS
 JZ ELSE_6
-@ "<std>/syntax.gaz" 768
+@ "<std>/syntax.gaz" 806
 LOAD_THIS
 GET_METHOD skip_comment
 CALL_METHOD 0 skip_comment
 POP
-@ "<std>/syntax.gaz" 767
+@ "<std>/syntax.gaz" 805
 JMP ENDIF_6
 LABEL ELSE_6
-@ "<std>/syntax.gaz" 769
+@ "<std>/syntax.gaz" 807
 LOAD_THIS
 GET_METHOD peek
 CALL_METHOD 0 peek
 PUSH "*"
 EQUALS
 JZ ELSE_7
-@ "<std>/syntax.gaz" 770
+@ "<std>/syntax.gaz" 808
 LOAD_THIS
 GET_METHOD skip_block_comment
 CALL_METHOD 0 skip_block_comment
 POP
-@ "<std>/syntax.gaz" 769
+@ "<std>/syntax.gaz" 807
 JMP ENDIF_7
 LABEL ELSE_7
-@ "<std>/syntax.gaz" 772
+@ "<std>/syntax.gaz" 810
 PUSH null
 RET
 LABEL ENDIF_7
 LABEL ENDIF_6
 LABEL ENDIF_5
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 761
+@ "<std>/syntax.gaz" 799
 JMP WHILE_0
 LABEL ENDWHILE_0
-@ "<std>/syntax.gaz" 760
+@ "<std>/syntax.gaz" 798
 PUSH null
 RET
 
 fn syntax::Lexer.scan_token 0 0
 locals $c $type $last $#update_key1_0 $#update_key2_0 $#update_key1_1 $#update_key2_1 $#foreach_array_2 $#foreach_position_2 $length $operator
-@ "<std>/syntax.gaz" 779
+@ "<std>/syntax.gaz" 817
 LOAD_FIELD char
 STORE 0
 LOAD 0
 POP
-@ "<std>/syntax.gaz" 781
+@ "<std>/syntax.gaz" 819
 PUSH {"(" => "LEFT_PAREN", ")" => "RIGHT_PAREN", "[" => "LEFT_BRACKET", "]" => "RIGHT_BRACKET", "," => "COMMA", ";" => "SEMICOLON", "~" => "BIT_NOT"}
 LOAD 0
 INDEX_GET_QUIET
@@ -9408,27 +9506,27 @@ LABEL COALESCE_END_0
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 782
+@ "<std>/syntax.gaz" 820
 LOAD 1
 PUSH null
 NOT_EQUALS
 JZ ELSE_1
-@ "<std>/syntax.gaz" 783
+@ "<std>/syntax.gaz" 821
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 784
+@ "<std>/syntax.gaz" 822
 LOAD 1
 LOAD 0
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 782
+@ "<std>/syntax.gaz" 820
 JMP ENDIF_1
 LABEL ELSE_1
 LABEL ENDIF_1
-@ "<std>/syntax.gaz" 791
+@ "<std>/syntax.gaz" 829
 LOAD 0
 PUSH "$"
 EQUALS
@@ -9444,10 +9542,10 @@ JMP OR_END_3
 LABEL OR_TRUE_3
 PUSH true
 LABEL OR_END_3
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_0
-@ "<std>/syntax.gaz" 792
+@ "<std>/syntax.gaz" 830
 LOAD 0
 PUSH "a"
 GE
@@ -9495,17 +9593,17 @@ JMP OR_END_4
 LABEL OR_TRUE_4
 PUSH true
 LABEL OR_END_4
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_1
-@ "<std>/syntax.gaz" 793
+@ "<std>/syntax.gaz" 831
 LOAD 0
 PUSH "\""
 EQUALS
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_2
-@ "<std>/syntax.gaz" 794
+@ "<std>/syntax.gaz" 832
 LOAD 0
 PUSH "0"
 GE
@@ -9519,31 +9617,31 @@ JMP AND_END_8
 LABEL AND_FALSE_8
 PUSH false
 LABEL AND_END_8
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_3
-@ "<std>/syntax.gaz" 795
+@ "<std>/syntax.gaz" 833
 LOAD 0
 PUSH ""
 EQUALS
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_4
-@ "<std>/syntax.gaz" 802
+@ "<std>/syntax.gaz" 840
 LOAD 0
 PUSH "'"
 EQUALS
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_5
-@ "<std>/syntax.gaz" 803
+@ "<std>/syntax.gaz" 841
 LOAD 0
 PUSH "#"
 EQUALS
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_6
-@ "<std>/syntax.gaz" 805
+@ "<std>/syntax.gaz" 843
 LOAD 0
 PUSH "."
 EQUALS
@@ -9560,10 +9658,10 @@ JMP AND_END_9
 LABEL AND_FALSE_9
 PUSH false
 LABEL AND_END_9
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_7
-@ "<std>/syntax.gaz" 809
+@ "<std>/syntax.gaz" 847
 LOAD 0
 PUSH "?"
 EQUALS
@@ -9593,69 +9691,69 @@ JMP AND_END_10
 LABEL AND_FALSE_10
 PUSH false
 LABEL AND_END_10
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_8
-@ "<std>/syntax.gaz" 813
+@ "<std>/syntax.gaz" 851
 LOAD 0
 PUSH "{"
 EQUALS
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_9
-@ "<std>/syntax.gaz" 821
+@ "<std>/syntax.gaz" 859
 LOAD 0
 PUSH "}"
 EQUALS
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 NOT
 JZ MATCH_ARM_2_10
 JMP MATCH_ARM_2_11
 LABEL MATCH_ARM_2_0
-@ "<std>/syntax.gaz" 791
+@ "<std>/syntax.gaz" 829
 LOAD_THIS
 GET_METHOD var_identifier
 CALL_METHOD 0 var_identifier
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_1
-@ "<std>/syntax.gaz" 792
+@ "<std>/syntax.gaz" 830
 LOAD_THIS
 GET_METHOD identifier
 CALL_METHOD 0 identifier
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_2
-@ "<std>/syntax.gaz" 793
+@ "<std>/syntax.gaz" 831
 LOAD_THIS
 GET_METHOD string_part
 PUSH true
 CALL_METHOD 1 string_part
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_3
-@ "<std>/syntax.gaz" 794
+@ "<std>/syntax.gaz" 832
 LOAD_THIS
 GET_METHOD number
 CALL_METHOD 0 number
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_4
-@ "<std>/syntax.gaz" 797
+@ "<std>/syntax.gaz" 835
 LOAD_FIELD interpolations
 CALL_BUILTIN len 1
 PUSH 0
 GT
 JZ ELSE_12
-@ "<std>/syntax.gaz" 798
+@ "<std>/syntax.gaz" 836
 LOAD_THIS
 GET_METHOD fail
 PUSH "Unterminated string"
@@ -9665,46 +9763,46 @@ PUSH 1
 INDEX_GET
 CALL_METHOD 2 fail
 POP
-@ "<std>/syntax.gaz" 797
+@ "<std>/syntax.gaz" 835
 JMP ENDIF_12
 LABEL ELSE_12
 LABEL ENDIF_12
-@ "<std>/syntax.gaz" 800
+@ "<std>/syntax.gaz" 838
 PUSH "EOF"
 PUSH null
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_5
-@ "<std>/syntax.gaz" 802
+@ "<std>/syntax.gaz" 840
 PUSH "STRING"
 LOAD_THIS
 GET_METHOD single_quoted_string
 CALL_METHOD 0 single_quoted_string
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_6
-@ "<std>/syntax.gaz" 803
+@ "<std>/syntax.gaz" 841
 LOAD_THIS
 GET_METHOD hash
 CALL_METHOD 0 hash
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_7
-@ "<std>/syntax.gaz" 806
+@ "<std>/syntax.gaz" 844
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 807
+@ "<std>/syntax.gaz" 845
 PUSH "PROPERTY"
 PUSH "."
 LOAD_THIS
@@ -9713,17 +9811,17 @@ CALL_METHOD 0 read_word
 CONCAT
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_8
-@ "<std>/syntax.gaz" 810
+@ "<std>/syntax.gaz" 848
 LOAD_THIS
 GET_METHOD skip
 PUSH 2
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 811
+@ "<std>/syntax.gaz" 849
 PUSH "NULLSAFE_PROPERTY"
 PUSH "?."
 LOAD_THIS
@@ -9732,17 +9830,17 @@ CALL_METHOD 0 read_word
 CONCAT
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_9
-@ "<std>/syntax.gaz" 814
+@ "<std>/syntax.gaz" 852
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 815
+@ "<std>/syntax.gaz" 853
 LOAD_FIELD interpolations
 CALL_BUILTIN len 1
 PUSH 1
@@ -9750,12 +9848,12 @@ SUB
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 816
+@ "<std>/syntax.gaz" 854
 LOAD 2
 PUSH 0
 GE
 JZ ELSE_13
-@ "<std>/syntax.gaz" 817
+@ "<std>/syntax.gaz" 855
 LOAD 2
 KEY_CHECK
 STORE 3
@@ -9773,26 +9871,26 @@ INDEX_GET_EXISTING
 INC
 SET_PATH_THIS .interpolations[k][k]
 POP
-@ "<std>/syntax.gaz" 816
+@ "<std>/syntax.gaz" 854
 JMP ENDIF_13
 LABEL ELSE_13
 LABEL ENDIF_13
-@ "<std>/syntax.gaz" 819
+@ "<std>/syntax.gaz" 857
 PUSH "LEFT_BRACE"
 PUSH "{"
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_10
-@ "<std>/syntax.gaz" 822
+@ "<std>/syntax.gaz" 860
 LOAD_THIS
 GET_METHOD skip
 PUSH 1
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 825
+@ "<std>/syntax.gaz" 863
 LOAD_FIELD interpolations
 CALL_BUILTIN len 1
 PUSH 1
@@ -9800,12 +9898,12 @@ SUB
 STORE 2
 LOAD 2
 POP
-@ "<std>/syntax.gaz" 826
+@ "<std>/syntax.gaz" 864
 LOAD 2
 PUSH 0
 GE
 JZ ELSE_14
-@ "<std>/syntax.gaz" 827
+@ "<std>/syntax.gaz" 865
 LOAD_FIELD interpolations
 LOAD 2
 INDEX_GET
@@ -9814,7 +9912,7 @@ INDEX_GET
 PUSH 0
 GT
 JZ ELSE_15
-@ "<std>/syntax.gaz" 828
+@ "<std>/syntax.gaz" 866
 LOAD 2
 KEY_CHECK
 STORE 5
@@ -9832,10 +9930,10 @@ INDEX_GET_EXISTING
 DEC
 SET_PATH_THIS .interpolations[k][k]
 POP
-@ "<std>/syntax.gaz" 827
+@ "<std>/syntax.gaz" 865
 JMP ENDIF_15
 LABEL ELSE_15
-@ "<std>/syntax.gaz" 829
+@ "<std>/syntax.gaz" 867
 LOAD_FIELD interpolations
 LOAD 2
 INDEX_GET
@@ -9844,27 +9942,27 @@ INDEX_GET
 PUSH "braces"
 EQUALS
 JZ ELSE_16
-@ "<std>/syntax.gaz" 830
+@ "<std>/syntax.gaz" 868
 LOAD_THIS
 GET_METHOD string_part
 PUSH false
 CALL_METHOD 1 string_part
 RET
-@ "<std>/syntax.gaz" 829
+@ "<std>/syntax.gaz" 867
 JMP ENDIF_16
 LABEL ELSE_16
 LABEL ENDIF_16
 LABEL ENDIF_15
-@ "<std>/syntax.gaz" 826
+@ "<std>/syntax.gaz" 864
 JMP ENDIF_14
 LABEL ELSE_14
 LABEL ENDIF_14
-@ "<std>/syntax.gaz" 833
+@ "<std>/syntax.gaz" 871
 PUSH "RIGHT_BRACE"
 PUSH "}"
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 790
+@ "<std>/syntax.gaz" 828
 PUSH null
 JMP MATCH_END_2
 LABEL MATCH_ARM_2_11
@@ -9872,7 +9970,7 @@ PUSH null
 JMP MATCH_END_2
 LABEL MATCH_END_2
 POP
-@ "<std>/syntax.gaz" 838
+@ "<std>/syntax.gaz" 876
 PUSH [3, 2, 1]
 FOREACH_CHECK
 STORE 7
@@ -9881,7 +9979,7 @@ STORE 8
 LABEL FOREACH_17
 FOREACH_NEXT 7 8 ENDFOREACH_17
 STORE 9
-@ "<std>/syntax.gaz" 839
+@ "<std>/syntax.gaz" 877
 LOAD_FIELD text
 LOAD_FIELD pos
 LOAD 9
@@ -9889,7 +9987,7 @@ CALL_BUILTIN slice 3
 STORE 10
 LOAD 10
 POP
-@ "<std>/syntax.gaz" 840
+@ "<std>/syntax.gaz" 878
 PUSH {"+" => "PLUS", "+=" => "PLUS_ASSIGN", "++" => "INCREMENT", "-" => "MINUS", "-=" => "MINUS_ASSIGN", "--" => "DECREMENT", "->" => "ARROW", "*" => "MULTIPLY", "*=" => "MULTIPLY_ASSIGN", "**" => "POWER", "**=" => "POWER_ASSIGN", "/" => "DIVIDE", "/=" => "DIVIDE_ASSIGN", "%" => "MODULO", "%=" => "MODULO_ASSIGN", "&" => "BIT_AND", "&=" => "BIT_AND_ASSIGN", "&&" => "AND", "|" => "BIT_OR", "|=" => "BIT_OR_ASSIGN", "||" => "OR", "|>" => "PIPE", "^" => "BIT_XOR", "^=" => "BIT_XOR_ASSIGN", "<" => "LESS_THAN", "<=" => "LESS_EQUALS", "<=>" => "SPACESHIP", "<<" => "SHIFT_LEFT", "<<=" => "SHIFT_LEFT_ASSIGN", ">" => "GREATER_THAN", ">=" => "GREATER_EQUALS", ">>" => "SHIFT_RIGHT", ">>=" => "SHIFT_RIGHT_ASSIGN", "=" => "ASSIGN", "==" => "EQUALS", "=>" => "DOUBLE_ARROW", "!" => "NOT", "!=" => "NOT_EQUALS", ".." => "CONCAT", "..=" => "CONCAT_ASSIGN", "..." => "SPREAD", "?" => "QUESTION", "??" => "COALESCE", "??=" => "COALESCE_ASSIGN", ":" => "COLON", "::" => "DOUBLE_COLON"}
 LOAD 10
 INDEX_GET_QUIET
@@ -9899,30 +9997,30 @@ LABEL COALESCE_END_18
 STORE 1
 LOAD 1
 POP
-@ "<std>/syntax.gaz" 841
+@ "<std>/syntax.gaz" 879
 LOAD 1
 PUSH null
 NOT_EQUALS
 JZ ELSE_19
-@ "<std>/syntax.gaz" 842
+@ "<std>/syntax.gaz" 880
 LOAD_THIS
 GET_METHOD skip
 LOAD 9
 CALL_METHOD 1 skip
 POP
-@ "<std>/syntax.gaz" 843
+@ "<std>/syntax.gaz" 881
 LOAD 1
 LOAD 10
 NEW syntax::Token 2
 RET
-@ "<std>/syntax.gaz" 841
+@ "<std>/syntax.gaz" 879
 JMP ENDIF_19
 LABEL ELSE_19
 LABEL ENDIF_19
-@ "<std>/syntax.gaz" 838
+@ "<std>/syntax.gaz" 876
 JMP FOREACH_17
 LABEL ENDFOREACH_17
-@ "<std>/syntax.gaz" 847
+@ "<std>/syntax.gaz" 885
 LOAD_THIS
 GET_METHOD fail
 PUSH "Unexpected character '"
@@ -9932,7 +10030,7 @@ PUSH "'"
 CONCAT
 CALL_METHOD 1 fail
 POP
-@ "<std>/syntax.gaz" 778
+@ "<std>/syntax.gaz" 816
 PUSH null
 RET
 

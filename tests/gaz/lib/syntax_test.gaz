@@ -33,3 +33,34 @@ try {
 } catch (LexError $e) {
     expect("anywhere else it is no name", $e.reason, "Invalid variable name: \$");
 }
+
+// A lexer made with a Place another gave reads on from it, inside an interpolation too
+$source = "f(\"a {\$x\n .. g(1)} b\") /* c */;\n\$s = \"\$a[0] end\";";
+$whole = Lexer($source);
+$places = [];
+$tokens = [];
+$type = null;
+while ($type != "EOF") {
+    $places[] = $whole.place();
+    $token = $whole.get_next_token();
+    $tokens[] = to_string($token);
+    $type = $token.type;
+}
+$agree = true;
+foreach ($places as $i => $place) {
+    if ($place == null) {
+        continue;
+    }
+    $resumed = Lexer($source, false, $place);
+    $rest = [];
+    $type = null;
+    while ($type != "EOF") {
+        $token = $resumed.get_next_token();
+        $rest[] = to_string($token);
+        $type = $token.type;
+    }
+    $agree = $agree && $rest == slice($tokens, $i);
+}
+expect("a lexer reads on from any place another gave as that one did", $agree, true);
+expect("a place inside an interpolation holds the open string", len(filter($places, $p -> $p != null && len($p.interpolations) > 0)) > 0, true);
+expect("no place between a \$a[0]'s variable and its key", in_array(null, $places), true);

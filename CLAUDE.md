@@ -1562,7 +1562,8 @@ and methods a table in C.
   outside the repository's project (`apps/course` highlighting its lessons) can read GazLang as
   the compiler does: a namespace belongs to one project, and the library is the one every
   project can import. Its public surface is what the compiler, the highlighter and the language
-  server need (`Lexer`, `Token`, `LexError`, `Lexer::KEYWORDS`, `TEMPLATE_BUFFER`), the rest
+  server need (`Lexer`, `Token`, `LexError`, `Lexer::KEYWORDS`, `TEMPLATE_BUFFER`, and `Place`
+  for an editor's `highlight::Highlighter` to read on from part-way through a file), the rest
   private to `syntax`.
 - **The driver raises `LexError` and `ParseError` messages again from the top level**
   (`throw $e.message`), so `--tokens` and `--ast` print only the message; a bug in a port is a

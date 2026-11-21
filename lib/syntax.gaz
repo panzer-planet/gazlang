@@ -97,6 +97,22 @@ pub kind LexError extends Error {
 }
 
 /**
+ * Where a `Lexer` is between two tokens, as `Lexer.place()` gives it: the byte it has read up to,
+ * the line that byte is on, and the double-quoted strings whose interpolations are open there. A
+ * lexer made with one (`Lexer($text, $template, $place)`) reads on from it, so an editor can lex
+ * again from part-way through a file, inside a string's `{$...}` or not, and get the tokens a
+ * lexer from the start would.
+ */
+pub readonly kind Place {
+    /**
+     * $pos is a byte offset, $line counts from 1, and $interpolations is the lexer's own record of
+     * the strings open around it, innermost last, each `[state, line the string starts on, braces
+     * open inside it]`: only a place a lexer gave is meaningful
+     */
+    pub fn _(pub int #pos, pub int #line, pub list #interpolations);
+}
+
+/**
  * Reads GazLang source a token at a time. Each `Lexer` keeps its own place, so two can be read at
  * once, as the compiler reads an imported file in the middle of another.
  */
@@ -178,13 +194,22 @@ pub kind Lexer {
     /**
      * A lexer at the start of $text. A first line starting `#!` is skipped, as a script's is.
      * $template is for source the compiler translated from a template, which alone may name
-     * `TEMPLATE_BUFFER`.
+     * `TEMPLATE_BUFFER`. With $from, a `Place` another lexer gave, it starts there instead: $text
+     * is the text that lexer read, or the same text from where it is cut (its offsets counted
+     * from there), and from that place on it reads the same tokens.
      */
-    pub fn _($text, $template = false) {
+    pub fn _($text, $template = false, ?Place $from = null) {
         #text = $text;
         #length = len($text);
-        #char = char_at($text, 0);
         #template = $template;
+        if ($from != null) {
+            #pos = $from.pos;
+            #line = $from.line;
+            #interpolations = $from.interpolations;
+            #char = char_at($text, #pos);
+            return;
+        }
+        #char = char_at($text, 0);
         // A script's first line, #!/usr/bin/env gaz, is the shell's; its line end is still read
         if (starts_with($text, "#!")) {
             #skip(index_of($text, "\n") ?? #length);
@@ -697,6 +722,19 @@ pub kind Lexer {
         }
 
         return Token($parent ? "PARENT" : "HASH", $sigil);
+    }
+
+    /**
+     * Where it is between two tokens, for another lexer to read on from (see `Place`); null just
+     * after a bare interpolated variable with a `[key]` (`"$a[0]"`), whose key's tokens it has
+     * read but not yet given
+     */
+    pub fn place(): ?Place {
+        if (len(#queued_tokens) > 0) {
+            return null;
+        }
+
+        return Place(#pos, #line, #interpolations);
     }
 
     /**
