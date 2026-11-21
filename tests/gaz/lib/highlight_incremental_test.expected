@@ -1,0 +1,6 @@
+ok every file of lib/ stays highlighted as a whole through random edits
+ok every example stays highlighted as a whole through random edits
+ok awkward sources stay highlighted as a whole through many edits
+ok every small edit at every line of the awkward sources, and every one after it
+ok a line added after the last
+ok everything removed leaves one empty line

@@ -1,0 +1,216 @@
+/*
+ * std/highlight.gaz's Highlighter against the whole-source highlighter: every file of lib/ and
+ * examples/, and some small sources made to be awkward, edited at random (text typed and pasted,
+ * ranges deleted, lines joined, an edit taken back), and after every edit the Highlighter's lines
+ * must be exactly what highlight::lines() gives for the source as it is then. Edits are chosen to
+ * move the lexer's state about: quotes, interpolations, comment openers and closers, braces,
+ * line breaks, a #! line, half a number.
+ */
+import "std/highlight.gaz";
+import "std/test.gaz" use expect;
+
+const EDITS_PER_FILE = 6;
+const EDITS_PER_SNIPPET = 40;
+
+// Text to type or paste, each able to change how everything after it is read
+const FRAGMENTS = [
+    "\"", "'", "/*", "*/", "//", "{", "}", "{\$x", "\$a[0]", "\"\{X}\"", "(", ")", "\n", "\n\n",
+    "x", " ", "\"\n", "#!", "0x", "1e+", "?.", "sql\"", "\\", "\{NAME}", "\"a{\$b[\"c\"]}d\"",
+    "/*\n*/", "\"\$a[", "f", "\"{\$", "}\"", "*", "/", "\t", "é",
+];
+
+// Sources small enough that every edit lands near something that matters
+const SNIPPETS = [
+    "echo \"a{\$x}b\";\nf(1);\n",
+    "#!/usr/bin/env gaz\necho 1;\n",
+    "/* a\n * b\n */\nfn f() {}\n",
+    "\$s = \"one\n{\$m[\"k\"]}\ntwo \$a[0] three\";\ng();",
+    "echo \"\{X}\" .. 'it''s' .. \"\\n\";\n// done",
+    "kind K {\n    fn m() { return \"{\$x .. \"in {\$y}\"}\"; }\n}\n",
+    "foo\n(1);\nbar /* c\n */ (2);\n",
+    "echo \"a {\$x\n  .. \$y\n  .. f(\n1)} b\";\n",
+    "f\n\"abc\n",
+    "f /* c\n*/ (\n1);\n",
+];
+
+/*
+ * Small edits to make at each line of a snippet, one at a time, each to the snippet as it was:
+ * what a line's restart must be right for (a name losing the ( after it, a line inside an
+ * interpolation read on from)
+ */
+const LINE_EDITS = ["space at the end", "x at the start", "first byte deleted", "last byte deleted", "quote at the start", "( at the start"];
+
+// A piece as what is compared: its class, text, type and line
+fn described($piece): list {
+    return [$piece.class, $piece.text, $piece.type, $piece.line];
+}
+
+// What highlight::lines() gives for $source, with the empty line after a last line break that it leaves out
+fn expected_lines(string $source): list {
+    $lines = map(highlight::lines("gaz", $source), $line -> map($line, described));
+    while (len($lines) < len(split($source, "\n"))) {
+        $lines[] = [];
+    }
+
+    return $lines;
+}
+
+// Line $i of $lines after the edit named $edit
+fn line_edited(string $line, string $edit): string {
+    return match ($edit) {
+        "space at the end" => $line .. " ",
+        "x at the start" => "x" .. $line,
+        "first byte deleted" => slice($line, 1),
+        "last byte deleted" => slice($line, 0, max(len($line) - 1, 0)),
+        "quote at the start" => "\"" .. $line,
+        "( at the start" => "(" .. $line,
+    };
+}
+
+// Every one-line edit of $lines: [what it is, the lines after it]
+fn line_edits(list $lines): list {
+    $edits = [];
+    foreach ($lines as $i => $line) {
+        foreach (LINE_EDITS as $edit) {
+            $changed = $lines;
+            $changed[$i] = line_edited($line, $edit);
+            $edits[] = ["line " .. ($i + 1) .. " with a {$edit}", $changed];
+        }
+    }
+
+    return $edits;
+}
+
+// Where $highlighter's lines differ from the whole source's $lines, for a FAIL line, or null
+fn compared(highlight::Highlighter $highlighter, list $lines, string $what): ?string {
+    $text = join($lines, "\n");
+    $got = map($highlighter.lines(), $pieces -> map($pieces, described));
+    $want = expected_lines($text);
+
+    return $got == $want ? null : disagreement($what, 1, $text, $got, $want);
+}
+
+/*
+ * Every one-line edit at every line of $source made to a Highlighter of $source, and then every
+ * one-line edit after that: a restart a reading records is used by the next edit, not the one that
+ * recorded it. Null when each agreed with the whole-source highlighter, or where one first didn't.
+ */
+fn first_line_disagreement(string $name, string $source): ?string {
+    foreach (line_edits(split($source, "\n")) as [$what, $changed]) {
+        $highlighter = highlight::Highlighter($source);
+        $highlighter.update($changed);
+        $found = compared($highlighter, $changed, "{$name}, {$what},");
+        if ($found != null) {
+            return $found;
+        }
+        foreach (line_edits($changed) as [$then, $twice]) {
+            $again = highlight::Highlighter($source);
+            $again.update($changed);
+            $again.update($twice);
+            $found = compared($again, $twice, "{$name}, {$what} then {$then},");
+            if ($found != null) {
+                return $found;
+            }
+        }
+    }
+
+    return null;
+}
+
+// A random byte of $source to edit at
+fn somewhere(string $source): int {
+    return rand_int(0, len($source));
+}
+
+// $source after one random edit
+fn edited(string $source, string $before): string {
+    $at = somewhere($source);
+    return match (rand_int(1, 6)) {
+        1, 2 => slice($source, 0, $at) .. FRAGMENTS[rand_int(0, len(FRAGMENTS) - 1)] .. slice($source, $at),
+        3 => slice($source, 0, $at) .. slice($source, min($at + rand_int(1, 40), len($source))),
+        4 => joined_line($source, $at),
+        5 => slice($source, 0, $at) .. slice($source, rand_int(0, len($source))),
+        default => $before,
+    };
+}
+
+// $source with the line break at or after byte $at removed
+fn joined_line(string $source, int $at): string {
+    $break = index_of($source, "\n", $at);
+    if ($break == null) {
+        return $source;
+    }
+
+    return slice($source, 0, $break) .. slice($source, $break + 1);
+}
+
+/*
+ * Edit $source $count times, updating a Highlighter as it goes: null when it always agreed with
+ * the whole-source highlighter, or where it first didn't
+ */
+fn first_disagreement(string $name, string $source, int $count): ?string {
+    $highlighter = highlight::Highlighter($source);
+    $before = $source;
+    for ($edit = 0; $edit <= $count; $edit++) {
+        $got = map($highlighter.lines(), $line -> map($line, described));
+        $want = expected_lines($source);
+        if ($got != $want) {
+            return disagreement($name, $edit, $source, $got, $want);
+        }
+        $next = edited($source, $before);
+        $before = $source;
+        $source = $next;
+        $highlighter.update(split($source, "\n"));
+    }
+
+    return null;
+}
+
+// Where the Highlighter's lines first differ from the whole source's, for a FAIL line
+fn disagreement(string $name, int $edit, string $source, list $got, list $want): string {
+    $count = max(len($got), len($want));
+    for ($i = 0; $i < $count; $i++) {
+        if (($got[$i] ?? null) != ($want[$i] ?? null)) {
+            return "{$name} after {$edit} edits, line " .. ($i + 1) .. ": got " .. to_string($got[$i] ?? null)
+                .. ", want " .. to_string($want[$i] ?? null) .. "; the source: " .. to_string([$source]);
+        }
+    }
+
+    return "{$name} after {$edit} edits: the line counts differ";
+}
+
+// The first disagreement over $files, each edited $count times, or null
+fn first_over(list $files, int $count): ?string {
+    foreach ($files as $file) {
+        $found = first_disagreement($file, read_file($file), $count);
+        if ($found != null) {
+            return $found;
+        }
+    }
+
+    return null;
+}
+
+rand_seed(94);
+$library = map(filter(list_dir("lib"), $f -> ends_with($f, ".gaz")), $f -> "lib/" .. $f);
+$examples = map(filter(list_dir("examples"), $f -> ends_with($f, ".gaz")), $f -> "examples/" .. $f);
+expect("every file of lib/ stays highlighted as a whole through random edits", first_over($library, EDITS_PER_FILE), null);
+expect("every example stays highlighted as a whole through random edits", first_over($examples, EDITS_PER_FILE), null);
+
+$found = null;
+foreach (SNIPPETS as $i => $snippet) {
+    $found ??= first_disagreement("snippet " .. $i, $snippet, EDITS_PER_SNIPPET);
+}
+expect("awkward sources stay highlighted as a whole through many edits", $found, null);
+
+$found = null;
+foreach (SNIPPETS as $i => $snippet) {
+    $found ??= first_line_disagreement("snippet " .. $i, $snippet);
+}
+expect("every small edit at every line of the awkward sources, and every one after it", $found, null);
+
+$h = highlight::Highlighter("a\nb");
+$h.edit(2, 0, ["c"]);
+expect("a line added after the last", map($h.lines(), $line -> map($line, $p -> $p.text)), [["a"], ["b"], ["c"]]);
+$h.update([""]);
+expect("everything removed leaves one empty line", $h.lines(), [[]]);

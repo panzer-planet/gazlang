@@ -739,8 +739,9 @@ behind them:
   does: a namespace belongs to one project, and the library is the one every project can import.
   The compiler imports it as `std/syntax.gaz` and so holds the copy built into the `bin/gaz` that
   compiled it, which is why a change to it needs `make -C vm compiler`. Its public surface is
-  what its callers need (`Lexer`, `Token`, `LexError`, `Lexer::KEYWORDS`, and `TEMPLATE_BUFFER`
-  for the compiler's templates), the rest private, so the lexer's insides can change without
+  what its callers need (`Lexer`, `Token`, `LexError`, `Lexer::KEYWORDS`, `TEMPLATE_BUFFER`
+  for the compiler's templates, and `Place`, for reading on from part-way through a file), the rest
+  private, so the lexer's insides can change without
   breaking a program. Its tokens are checked by the lexer corpus (`SelfHostedLexerTest`), its
   API by `tests/gaz/lib/syntax_test.gaz`.
 - `http2.gaz`: **HTTP/2's arithmetic apart from the server** (see [HTTP](http.md#http2)): frames, and
@@ -772,9 +773,28 @@ behind them:
   - `render()` keeps the pieces a newline cut from one run in one `<span>` (the same class and
     type, after a piece ending in a newline), so the site's HTML is what one piece gave. Where two
     pieces of one class were always separate (`#a.b`) they stay two spans.
-  - Highlighting is whole-file (about 50 ms for `compiler/parser.gaz`), so an editor on a big file
-    wants incremental highlighting, lexing again from the start of the token the edited line is
-    in. That waits for the editor to show its shape (the `ponytail:` at `gaz()`).
+  - **`Highlighter` keeps source highlighted while it changes**, for an editor (`apps/editor`
+    asked: whole-file highlighting cost 146 ms a keystroke on the 6000-line `compiler/parser.gaz`;
+    the Highlighter about 1 ms, wherever the edit is).
+    - **Each line keeps a restart**: the place (`syntax::Place`: the byte, the line, the strings
+      whose interpolations are open) before the last token that ends before the line starts. A
+      token's reading looks nothing past the line it ends on (every look past its end stops at
+      the first character that doesn't fit, and a line break never does), so no change from that
+      line on can change it; it is read again anyway, since its colour depends on the token after
+      it. The end of the text is the one look past a line that isn't a line break, so lines added
+      after the last, or the last ones removed, read the line before them again too.
+    - **A reading stops where it falls back in step**: at a line past the change whose new restart
+      equals its old one, in text the change didn't touch, the lexer is where it was in text that
+      is as it was, so everything after is too, and is kept. A restart counts its spot back from
+      its own line, so restarts below a change are kept as they are when lines come and go.
+    - Past where the lexer refused the source no line has a restart, and a change there reads
+      again from before the token before the refused one.
+    - **Checked against `lines()`** (`tests/gaz/lib/highlight_incremental_test.gaz`): random
+      edits to every file of `lib/` and `examples/`, and every one-line edit, and every pair, at
+      every line of sources made to be awkward, each followed by a comparison with the whole
+      source highlighted. The awkward sources and the pairs are there because random edits
+      rarely reach what a restart must get right: a name losing the `(` after it, a line inside an
+      interpolation, a token the lexer refused, and a restart one edit records and the next uses.
   - **`to_html()` and `render()` give an `Html`**, not a string: every piece is escaped inside, so
     a caller can't escape it again or forget to, and it nests into `web::html` or a template as it
     is.

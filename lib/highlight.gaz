@@ -27,7 +27,7 @@
  */
 namespace highlight;
 
-import "std/syntax.gaz" use Lexer, LexError;
+import "std/syntax.gaz" use Lexer, LexError, Place;
 import "std/text.gaz";
 
 // The class of text shown plain: whitespace, punctuation, and anything not recognised
@@ -107,7 +107,9 @@ pub kind Piece {
  */
 kind Pieces {
     pub #pieces = [];
-    #line = 1;
+
+    /* $line is the line the first piece added starts on */
+    fn _(#line = 1);
 
     pub fn add(string $class, string $text, string $type) {
         $end = index_of($text, "\n");
@@ -170,6 +172,20 @@ pub fn lines(string $language, string $source): list {
 
 // Pieces gathered by their line, each line's last piece without the newline that ended it
 fn by_line(list $pieces): list {
+    $lines = in_lines($pieces);
+    // Text after the last line break is a line; nothing after it isn't
+    if (len(last($lines)) == 0) {
+        delete $lines[len($lines) - 1];
+    }
+
+    return $lines;
+}
+
+/*
+ * Pieces gathered by their line, each line's last piece without the newline that ended it: a list
+ * for each line break and one for what follows the last, empty when nothing does
+ */
+fn in_lines(list $pieces): list {
     $lines = [];
     $line = [];
     foreach ($pieces as $piece) {
@@ -185,9 +201,7 @@ fn by_line(list $pieces): list {
         $lines[] = $line;
         $line = [];
     }
-    if (len($line) > 0) {
-        $lines[] = $line;
-    }
+    $lines[] = $line;
 
     return $lines;
 }
@@ -241,9 +255,8 @@ fn continues(Piece $piece, ?Piece $next): bool {
  * (`TEXT_TYPE`), a piece per line: a file being typed keeps its colours above the mistake, and
  * nothing after it is guessed at.
  *
- * ponytail: whole-file, about 50 ms for the compiler's parser.gaz, so an editor on a big file
- * can't call it at every keystroke; it wants incremental highlighting, lexing again from the
- * start of the token the edited line is in, which waits for the editor to show its shape.
+ * This reads the whole source; an editor, which changes a little at a time, keeps a
+ * `Highlighter` instead.
  */
 pub fn gaz(string $source): list {
     $lexer = Lexer($source);
@@ -264,9 +277,25 @@ pub fn gaz(string $source): list {
     }
 
     $pieces = Pieces();
-    $end = 0;
+    add_tokens($pieces, $source, $tokens, $spans, 0, $cut);
+    // Then what the lexer refused
+    $pieces.add(PLAIN, slice($source, $cut), TEXT_TYPE);
+
+    return $pieces.pieces;
+}
+
+/*
+ * The source from byte $from to byte $until added to $pieces: the tokens the lexer read there,
+ * with their spans, each shown by what it is and what follows it, and the whitespace and comments
+ * around them. $until is where a token ends, or where the lexer stopped.
+ */
+fn add_tokens(Pieces $pieces, string $source, list $tokens, list $spans, int $from, int $until): null {
+    $end = $from;
     foreach ($tokens as $i => $token) {
         [$start, $stop] = $spans[$i];
+        if ($stop > $until) {
+            break;
+        }
         // A token queued with the one before it (the [0] of "$a[0]") was read with it
         if ($start == $stop) {
             continue;
@@ -276,11 +305,8 @@ pub fn gaz(string $source): list {
         $pieces.add(token_class($token, $next), slice($source, $start, $stop - $start), $token.type);
         $end = $stop;
     }
-    // What is left after the last token: whitespace and comments, then what the lexer refused
-    between($pieces, slice($source, $end, $cut - $end));
-    $pieces.add(PLAIN, slice($source, $cut), TEXT_TYPE);
-
-    return $pieces.pieces;
+    // What is left after the last token: whitespace and comments
+    between($pieces, slice($source, $end, $until - $end));
 }
 
 // How a token is shown, by its type, and for a name by what it looks like and what follows it
@@ -343,6 +369,362 @@ fn between(Pieces $pieces, string $text) {
             $pieces.add(COMMENT, slice($text, $i, $end - $i), COMMENT_TYPE);
         }
         $i = $end;
+    }
+}
+
+/* ---- Highlighting while the source changes ----------------------------------------------- */
+
+/*
+ * A place between two tokens: line $row (from 0), byte $col of it, and the strings whose
+ * interpolations are open there, as the lexer records them but each one's first line counted
+ * back from this one, so the spot means the same wherever lines above it move to
+ */
+readonly kind Spot {
+    fn _(pub int #row, pub int #col, pub list #open);
+
+    /* What line $line keeps to find this spot again: how many lines up it is */
+    pub fn restart_for(int $line): Restart {
+        return Restart($line - #row, #col, #open);
+    }
+
+    /* The place a lexer reading from the start of this spot's line is at here */
+    pub fn place(): Place {
+        $line = #row + 1;
+
+        return Place(#col, $line, map(#open, $string -> [$string[0], $line - $string[1], $string[2]]));
+    }
+
+    /* The same spot after $lines lines were added above it */
+    pub fn moved(int $lines): Spot {
+        return Spot(#row + $lines, #col, #open);
+    }
+}
+
+/*
+ * Where to read again from when a line changes, kept with the line: the spot $back lines above it
+ * at byte $col, with the strings open there. Counted from the line, it stays true when lines
+ * above the change come and go, so the restarts below a change are kept as they are.
+ */
+readonly kind Restart {
+    fn _(pub int #back, pub int #col, pub list #open);
+
+    /* The spot, for the restart of line $line */
+    pub fn at(int $line): Spot {
+        return Spot($line - #back, #col, #open);
+    }
+}
+
+// The spot before anything: a lexer made on the source alone reads from here, skipping a #! line
+fn source_start(): Spot {
+    return Spot(0, 0, []);
+}
+
+/*
+ * One reading of the source by the lexer, from a spot to the end, to where it refuses the source,
+ * or to where it falls back in step with the reading before, for a Highlighter: the tokens and
+ * where they lie, and the restart of each line it passes.
+ *
+ * A line's restart is the spot before the last token that ends before the line starts. Reading
+ * a token looks at nothing past the line it ends on (each look past its end stops at the first
+ * character that doesn't fit, and a line break never does), so no change from that line on can
+ * change it; and the token is read again from the restart, since its colour depends on the token
+ * after it.
+ */
+kind Reading {
+    pub #tokens = [];
+    pub #spans = [];
+    /* The restarts of the lines after the first it passed, in order */
+    pub #restarts = [];
+    /* Where it fell back in step (a Spot), and the line whose restart said so; or null */
+    pub ?Spot #settled = null;
+    pub #settled_line = 0;
+    /* Where in the text the lexer refused it, and the spot to read again from for a change past that */
+    pub ?int #cut = null;
+    pub ?Spot #failure = null;
+    /* Where each line it has passed starts in the text, the first line's at 0 */
+    #starts = [0];
+    #next_start;
+    /* The restart of the lines it reaches next: the spot before the last token that ended before them */
+    #candidate;
+
+    /*
+     * A reading of $text, the source from the start of line $row; $candidate is the restart to give
+     * the lines inside the first token it reads, a spot before it
+     */
+    fn _(pub string #text, pub int #row, Spot $candidate) {
+        #candidate = $candidate;
+        #next_start = #start_after(0);
+    }
+
+    /*
+     * Read from $from to the end, or to where the lexer refuses the text, or to a line from
+     * $settled (the first line the change didn't touch) whose restart is the one $old says it had
+     * $delta lines up: from that restart on the lexer is where it was in text that is as it was,
+     * so everything after it is too
+     */
+    pub fn read(Spot $from, int $settled, int $delta, list $old): null {
+        $lexer = $from == source_start() ? Lexer(#text) : Lexer(#text, false, $from.place());
+        $before = $from;
+        $before_last = $from;
+        try {
+            $type = null;
+            while ($type != "EOF") {
+                $token = $lexer.get_next_token();
+                $span = $lexer.span();
+                #tokens[] = $token;
+                #spans[] = $span;
+                if (#pass_lines($span[1], $settled, $delta, $old)) {
+                    return null;
+                }
+                // The place after a "$a[0]"'s variable isn't one to read on from: an earlier one serves
+                if ($before != null) {
+                    #candidate = $before;
+                    $before_last = $before;
+                }
+                $place = $lexer.place();
+                $before = $place == null ? null : #spot($place);
+                $type = $token.type;
+            }
+        } catch (LexError $e) {
+            #cut = $lexer.span()[0];
+            // The token before the refused one takes its colour from what follows it, so it is read again
+            #failure = $before_last;
+        }
+    }
+
+    /*
+     * The lines that start at or before byte $end, where a token just read ends, get their
+     * restart; true when one of them shows the reading is back in step
+     */
+    fn pass_lines(int $end, int $settled, int $delta, list $old): bool {
+        while (#next_start != null && #next_start <= $end) {
+            $line = #row + len(#starts);
+            #starts[] = #next_start;
+            $restart = #candidate.restart_for($line);
+            #restarts[] = $restart;
+            if ($line - $restart.back >= $settled && ($old[$line - $delta] ?? null) == $restart) {
+                #settled = #candidate;
+                #settled_line = $line;
+                return true;
+            }
+            #next_start = #start_after(#next_start);
+        }
+
+        return false;
+    }
+
+    /* Where the line after the one at byte $offset starts, or null after the last */
+    fn start_after(int $offset): ?int {
+        $end = index_of(#text, "\n", $offset);
+
+        return $end == null ? null : $end + 1;
+    }
+
+    /* A place the lexer gave, as a spot */
+    fn spot(Place $place): Spot {
+        $line = $place.line;
+        $row = $line - 1;
+        $open = map($place.interpolations, $string -> [$string[0], $line - $string[1], $string[2]]);
+
+        return Spot($row, $place.pos - #starts[$row - #row], $open);
+    }
+
+    /*
+     * The pieces of what it read, from byte $from of its first line, a list for each line it
+     * reached: up to where it fell back in step, or to the end, what the lexer refused plain
+     */
+    pub fn lines(int $from): list {
+        $pieces = Pieces(#row + 1);
+        if (#settled != null) {
+            add_tokens($pieces, #text, #tokens, #spans, $from, #starts[#settled.row - #row] + #settled.col);
+        } else if (#cut != null) {
+            add_tokens($pieces, #text, #tokens, #spans, $from, #cut);
+            $pieces.add(PLAIN, slice(#text, #cut), TEXT_TYPE);
+        } else {
+            add_tokens($pieces, #text, #tokens, #spans, $from, len(#text));
+        }
+
+        return in_lines($pieces.pieces);
+    }
+}
+
+// $pieces, each given line $line
+fn on_line(list $pieces, int $line): list {
+    return map($pieces, $piece -> Piece($piece.class, $piece.text, $piece.type, $line));
+}
+
+// The pieces of a line that lie before byte $col of it, which is where one of them ends
+fn before_byte(list $pieces, int $col): list {
+    $kept = [];
+    $at = 0;
+    foreach ($pieces as $piece) {
+        if ($at >= $col) {
+            break;
+        }
+        $kept[] = $piece;
+        $at += len($piece.text);
+    }
+
+    return $kept;
+}
+
+// The pieces of a line from byte $col of it on, which is where one of them starts
+fn from_byte(list $pieces, int $col): list {
+    $at = 0;
+    foreach ($pieces as $i => $piece) {
+        if ($at >= $col) {
+            return slice($pieces, $i);
+        }
+        $at += len($piece.text);
+    }
+
+    return [];
+}
+
+/**
+ * GazLang source kept highlighted while it changes, for an editor. After a change the lexer reads
+ * again from a little before it only to where its reading falls back in step with the last one,
+ * so a keystroke costs about a line however long the source is; a change that does reach far, such
+ * as opening a block comment, is read as far as it reaches. What it holds is always what `lines()`
+ * gives for the whole source, except that it has a list for every line, the empty one after a last
+ * line break too.
+ *
+ *     $highlighter = highlight::Highlighter($source);
+ *     $highlighter.update($lines);       // the source's lines as they are now
+ *     $pieces = $highlighter.line(12);   // the 13th line's pieces
+ */
+pub kind Highlighter {
+    /* The source, a string a line, without the line breaks */
+    #source;
+    /* Each line's pieces; their line is set again as they are asked for, since lines move */
+    #pieces = [];
+    /* Each line's Restart, or null for a line past where the lexer refused the source */
+    #restarts = [];
+    /* The spot to read again from for a change past where the lexer refused the source, or null */
+    #failure = null;
+
+    /**
+     * $source, highlighted
+     */
+    pub fn _(string $source) {
+        #source = split($source, "\n");
+        $start = source_start();
+        #restarts = [$start.restart_for(0)];
+        // No line is settled, so it reads it all
+        #relex($start, len(#source) + 1, 0, [], #restarts);
+    }
+
+    /**
+     * The source's lines are now $lines, each a string without its line break. What changed is
+     * found by comparing them with the lines it had, from each end, and read again.
+     */
+    pub fn update(list $lines): null {
+        $old = #source;
+        $limit = min(len($old), len($lines));
+        $prefix = 0;
+        while ($prefix < $limit && $old[$prefix] == $lines[$prefix]) {
+            $prefix++;
+        }
+        if ($prefix == len($old) && $prefix == len($lines)) {
+            return null;
+        }
+        $suffix = 0;
+        while ($suffix < $limit - $prefix && $old[len($old) - 1 - $suffix] == $lines[len($lines) - 1 - $suffix]) {
+            $suffix++;
+        }
+        #edit($prefix, len($old) - $prefix - $suffix, slice($lines, $prefix, len($lines) - $prefix - $suffix));
+    }
+
+    /**
+     * The lines from $first (counted from 0) to before $first + $removed are now the lines of
+     * $inserted, each a string without its line break
+     */
+    pub fn edit(int $first, int $removed, list $inserted): null {
+        /* Lines added after the last one, or the last ones removed, move the end of the text that
+           the line before them was read up to, so that line is read again too */
+        $at_end = $first + $removed == len(#source);
+        if ($first > 0 && $at_end && ($removed == 0 || len($inserted) == 0)) {
+            $first--;
+            $removed++;
+            $inserted = [#source[$first], ...$inserted];
+        }
+        // The source always has a line, if an empty one
+        if ($removed == len(#source) && len($inserted) == 0) {
+            $inserted = [""];
+        }
+        $delta = len($inserted) - $removed;
+        $old_pieces = #pieces;
+        $old_restarts = #restarts;
+        #source = [...slice(#source, 0, $first), ...$inserted, ...slice(#source, $first + $removed)];
+        $restart = $old_restarts[$first];
+        $from = $restart == null ? #failure : $restart.at($first);
+        #relex($from, $first + len($inserted), $delta, $old_pieces, $old_restarts);
+    }
+
+    /**
+     * The pieces of line $i (counted from 0), as `lines()` gives a line's
+     */
+    pub fn line(int $i): list {
+        $pieces = #pieces[$i];
+        // A line's pieces all carry one line, which moves when lines above it come and go
+        if (len($pieces) > 0 && $pieces[0].line != $i + 1) {
+            $pieces = on_line($pieces, $i + 1);
+            #pieces[$i] = $pieces;
+        }
+
+        return $pieces;
+    }
+
+    /**
+     * The pieces of every line, a list for each
+     */
+    pub fn lines(): list {
+        $lines = [];
+        for ($i = 0; $i < len(#pieces); $i++) {
+            $lines[] = #line($i);
+        }
+
+        return $lines;
+    }
+
+    /*
+     * Read the source again from $from, a spot, and keep what was read, with the lines before it as
+     * they were, and those after where the reading fell back in step as they were ($delta lines
+     * from where they were). $settled is the first line the change didn't touch.
+     * ponytail: it joins the source from $row to the end for the lexer, and the edit rebuilds the
+     * lists of lines, so a change costs a copy of what follows it (about 1 ms on the 6000-line
+     * compiler/parser.gaz); a file of hundreds of thousands of lines wants the lexer reading a list
+     * of lines, and a rope of them
+     */
+    fn relex(Spot $from, int $settled, int $delta, list $old_pieces, list $old_restarts): null {
+        $row = $from.row;
+        $known = $old_restarts[$row] ?? null;
+        $candidate = $known == null ? source_start() : $known.at($row);
+        $reading = Reading(join(slice(#source, $row), "\n"), $row, $candidate);
+        $reading.read($from, $settled, $delta, $old_restarts);
+
+        $fresh = $reading.lines($from.col);
+        $fresh[0] = [...before_byte($old_pieces[$row] ?? [], $from.col), ...$fresh[0]];
+        $later_pieces = [];
+        $later_restarts = [];
+        $settled_at = $reading.settled;
+        if ($settled_at != null) {
+            $last = $settled_at.row - $row;
+            $kept = from_byte($old_pieces[$settled_at.row - $delta], $settled_at.col);
+            $fresh[$last] = [...$fresh[$last], ...on_line($kept, $settled_at.row + 1)];
+            $later_pieces = slice($old_pieces, $settled_at.row - $delta + 1);
+            $later_restarts = slice($old_restarts, $reading.settled_line - $delta + 1);
+            // Where the lexer refused the source, if it did, is past where the reading fell in step
+            #failure = #failure?.moved($delta);
+        } else {
+            #failure = $reading.failure;
+        }
+        #pieces = [...slice($old_pieces, 0, $row), ...$fresh, ...$later_pieces];
+        #restarts = [...slice($old_restarts, 0, $row + 1), ...$reading.restarts, ...$later_restarts];
+        // Past where the lexer refused the source no line has a restart
+        while (len(#restarts) < len(#source)) {
+            #restarts[] = null;
+        }
     }
 }
 
