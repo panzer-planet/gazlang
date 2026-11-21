@@ -1,0 +1,412 @@
+/*
+ * The text being edited: its lines, the cursor, and the edits that can be undone. Nothing here
+ * knows about the terminal. The cursor is a line and a byte offset into it, always at the start
+ * of a character, and moving sideways goes a whole character (term::chars()) at a time; up and
+ * down keep to the column the cursor is drawn at, which is the one place the screen shows through.
+ */
+namespace editor;
+
+import "std/term.gaz";
+
+/**
+ * The spaces a tab key inserts, and the columns between the stops a tab character is drawn to
+ */
+pub const INDENT = 4;
+
+// A line ending in one of these opens a block, so the line after it is indented one more
+const OPENERS = ["{", "(", "["];
+
+// One of these typed first on a line closes a block, so it goes back a tab stop
+const CLOSERS = ["}", ")", "]"];
+
+// Edits of these kinds coalesce into one undo step while they follow each other on one line
+const COALESCING = ["type", "delete"];
+
+/**
+ * $text as it is drawn from display column $start: a tab out to the next stop, and any other
+ * control character as `?`, since a terminal would act on one rather than show it
+ */
+pub fn visible(string $text, int $start = 0): string {
+    if (!has_control($text)) {
+        return $text;
+    }
+    $shown = "";
+    foreach (term::chars($text) as $char) {
+        if ($char == "\t") {
+            $shown ..= repeat(" ", INDENT - ($start + utf8_width($shown)) % INDENT);
+        } else if (len($char) == 1 && (ord($char) < 32 || ord($char) == 127)) {
+            $shown ..= "?";
+        } else {
+            $shown ..= $char;
+        }
+    }
+    return $shown;
+}
+
+// Whether $text has a byte a terminal would act on
+fn has_control(string $text): bool {
+    for ($i = 0; $i < len($text); $i++) {
+        $byte = ord($text[$i]);
+        if ($byte < 32 || $byte == 127) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The spaces and tabs $line starts with
+fn indentation(string $line): string {
+    $end = 0;
+    while ($end < len($line) && ($line[$end] == " " || $line[$end] == "\t")) {
+        $end++;
+    }
+    return slice($line, 0, $end);
+}
+
+/* A moment of the buffer to go back to: its lines and where the cursor was */
+readonly kind Snapshot {
+    fn _(pub #lines, pub #row, pub #col);
+}
+
+/**
+ * Lines of text with a cursor in them, and the edits made to them, to undo and redo
+ */
+pub kind Buffer {
+    /**
+     * The text, a string a line, without the line breaks
+     */
+    pub #lines;
+    /**
+     * The cursor: the line, from 0, and the byte in it, at the start of a character
+     */
+    pub #row = 0;
+    pub #col = 0;
+    /**
+     * Counts every change, so a view can tell when to highlight again
+     */
+    pub #version = 0;
+    #saved = 0;
+    #history = [];
+    #undone = [];
+    /* The kind of the last edit, so a run of typing is undone at once; "" after the cursor moves */
+    #last = "";
+    #last_row = 0;
+    /* The display column moving up and down tries to keep, set by the first such move */
+    #goal = null;
+
+    /**
+     * A buffer holding $text, the cursor at its start
+     */
+    pub fn _(string $text = "") {
+        #lines = split(replace($text, "\r\n", "\n"), "\n");
+    }
+
+    /**
+     * The whole text, the lines joined by line breaks
+     */
+    pub fn text(): string {
+        return join(#lines, "\n");
+    }
+
+    /**
+     * The line the cursor is on
+     */
+    pub fn line(): string {
+        return #lines[#row];
+    }
+
+    /**
+     * The display column the cursor is at, from 0
+     */
+    pub fn column(): int {
+        return utf8_width(visible(slice(#line(), 0, #col)));
+    }
+
+    /**
+     * Whether it has changed since it was last saved
+     */
+    pub fn is_modified(): bool {
+        return #version != #saved;
+    }
+
+    /**
+     * It has been saved as it is now
+     */
+    pub fn mark_saved(): null {
+        #saved = #version;
+    }
+
+    /* ---- Editing ------------------------------------------------------------------------- */
+
+    /**
+     * $text at the cursor, the cursor after it; line breaks in it make new lines
+     */
+    pub fn insert(string $text): null {
+        $text = replace($text, "\r\n", "\n");
+        if ($text == "") {
+            return null;
+        }
+        $typed = len(term::chars($text)) == 1 && $text != "\n";
+        #record($typed ? "type" : "paste");
+        if ($typed && in_array($text, CLOSERS)) {
+            #dedent();
+        }
+        $parts = split($text, "\n");
+        $line = #line();
+        $after = slice($line, #col);
+        $count = len($parts);
+        $parts[0] = slice($line, 0, #col) .. $parts[0];
+        $end = $parts[$count - 1];
+        $parts[$count - 1] = $end .. $after;
+        #lines = [...slice(#lines, 0, #row), ...$parts, ...slice(#lines, #row + 1)];
+        #row += $count - 1;
+        #col = len($parts[$count - 1]) - len($after);
+        #changed();
+    }
+
+    /**
+     * A line break at the cursor, the new line indented as the one it came from, and one more
+     * after an opening bracket
+     */
+    pub fn newline(): null {
+        $before = slice(#line(), 0, #col);
+        $indent = indentation($before);
+        $trimmed = trim($before);
+        if ($trimmed != "" && in_array(last(term::chars($trimmed)), OPENERS)) {
+            $indent ..= repeat(" ", INDENT);
+        }
+        #insert("\n" .. $indent);
+    }
+
+    /**
+     * Spaces from the cursor to the next tab stop
+     */
+    pub fn tab(): null {
+        #insert(repeat(" ", INDENT - #column() % INDENT));
+    }
+
+    /**
+     * Delete the character before the cursor, or back to the last tab stop in the spaces that
+     * indent a line, or at the start of a line join it to the one before
+     */
+    pub fn backspace(): null {
+        if (#col == 0 && #row == 0) {
+            return null;
+        }
+        #record("delete");
+        $line = #line();
+        if (#col == 0) {
+            $above = #lines[#row - 1];
+            #lines = [...slice(#lines, 0, #row - 1), $above .. $line, ...slice(#lines, #row + 1)];
+            #row--;
+            #col = len($above);
+            #changed();
+            return null;
+        }
+        $from = #previous_start();
+        $before = slice($line, 0, #col);
+        if (trim($before) == "" && !contains($before, "\t")) {
+            $from = #col - ((#col - 1) % INDENT + 1);
+        }
+        #lines[#row] = slice($line, 0, $from) .. slice($line, #col);
+        #col = $from;
+        #changed();
+    }
+
+    /**
+     * Delete the character after the cursor, or at the end of a line join the next one to it
+     */
+    pub fn delete(): null {
+        $line = #line();
+        if (#col == len($line) && #row == len(#lines) - 1) {
+            return null;
+        }
+        #record("delete");
+        if (#col == len($line)) {
+            #lines = [...slice(#lines, 0, #row), $line .. #lines[#row + 1], ...slice(#lines, #row + 2)];
+        } else {
+            #lines[#row] = slice($line, 0, #col) .. slice($line, #next_start());
+        }
+        #changed();
+    }
+
+    /**
+     * Go back to before the last edit, or run of typing; false when there is none
+     */
+    pub fn undo(): bool {
+        if (len(#history) == 0) {
+            return false;
+        }
+        #undone[] = #snapshot();
+        #restore(last(#history));
+        #history = slice(#history, 0, len(#history) - 1);
+        return true;
+    }
+
+    /**
+     * Make again what undo() went back from; false when there is nothing
+     */
+    pub fn redo(): bool {
+        if (len(#undone) == 0) {
+            return false;
+        }
+        #history[] = #snapshot();
+        #restore(last(#undone));
+        #undone = slice(#undone, 0, len(#undone) - 1);
+        return true;
+    }
+
+    /* Back a tab stop, when only spaces are before the cursor */
+    fn dedent(): null {
+        $before = slice(#line(), 0, #col);
+        if ($before == "" || trim($before) != "" || contains($before, "\t")) {
+            return null;
+        }
+        $to = #col - ((#col - 1) % INDENT + 1);
+        #lines[#row] = slice(#line(), 0, $to) .. slice(#line(), #col);
+        #col = $to;
+    }
+
+    /* ---- Moving -------------------------------------------------------------------------- */
+
+    /**
+     * One character left, or to the end of the line above
+     */
+    pub fn left(): null {
+        #moved();
+        if (#col > 0) {
+            #col = #previous_start();
+        } else if (#row > 0) {
+            #row--;
+            #col = len(#line());
+        }
+    }
+
+    /**
+     * One character right, or to the start of the line below
+     */
+    pub fn right(): null {
+        #moved();
+        if (#col < len(#line())) {
+            #col = #next_start();
+        } else if (#row < len(#lines) - 1) {
+            #row++;
+            #col = 0;
+        }
+    }
+
+    /**
+     * $count lines down (up when negative), as near the column it started at as the line allows
+     */
+    pub fn down(int $count = 1): null {
+        $goal = #goal ?? #column();
+        #moved();
+        #goal = $goal;
+        #row = max(0, min(#row + $count, len(#lines) - 1));
+        #col = #offset_at($goal);
+    }
+
+    /**
+     * $count lines up
+     */
+    pub fn up(int $count = 1): null {
+        #down(-$count);
+    }
+
+    /**
+     * To the first character that isn't indentation, or to the start of the line when it is
+     * there already
+     */
+    pub fn home(): null {
+        #moved();
+        $start = len(indentation(#line()));
+        #col = #col == $start ? 0 : $start;
+    }
+
+    /**
+     * To the end of the line
+     */
+    pub fn end(): null {
+        #moved();
+        #col = len(#line());
+    }
+
+    /**
+     * To the start of line $row (from 0), kept within the text
+     */
+    pub fn go_to(int $row): null {
+        #moved();
+        #row = max(0, min($row, len(#lines) - 1));
+        #col = 0;
+    }
+
+    /**
+     * To the end of the last line
+     */
+    pub fn go_to_end(): null {
+        #go_to(len(#lines) - 1);
+        #col = len(#line());
+    }
+
+    /* ---- Helpers ------------------------------------------------------------------------- */
+
+    /* Where the character before the cursor starts */
+    fn previous_start(): int {
+        $chars = term::chars(slice(#line(), 0, #col));
+        return #col - len(last($chars));
+    }
+
+    /* Where the character after the cursor ends */
+    fn next_start(): int {
+        $chars = term::chars(slice(#line(), #col));
+        return #col + len($chars[0]);
+    }
+
+    /* The offset of the last character start at or before display column $goal on the cursor's line */
+    fn offset_at(int $goal): int {
+        $offset = 0;
+        $shown = "";
+        foreach (term::chars(#line()) as $char) {
+            $shown ..= visible($char, utf8_width($shown));
+            if (utf8_width($shown) > $goal) {
+                break;
+            }
+            $offset += len($char);
+        }
+        return $offset;
+    }
+
+    /* Before an edit of $kind: keep the buffer as it was to go back to, unless it continues a run */
+    fn record(string $kind): null {
+        $continues = $kind == #last && #row == #last_row && in_array($kind, COALESCING);
+        if (!$continues) {
+            #history[] = #snapshot();
+            #undone = [];
+        }
+        #last = $kind;
+        #last_row = #row;
+        #goal = null;
+    }
+
+    fn snapshot(): Snapshot {
+        return Snapshot(#lines, #row, #col);
+    }
+
+    fn restore(Snapshot $snapshot): null {
+        #lines = $snapshot.lines;
+        #row = $snapshot.row;
+        #col = $snapshot.col;
+        #last = "";
+        #goal = null;
+        #changed();
+    }
+
+    fn changed(): null {
+        #version++;
+    }
+
+    fn moved(): null {
+        #last = "";
+        #goal = null;
+    }
+}

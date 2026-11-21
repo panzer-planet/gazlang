@@ -1,0 +1,86 @@
+/*
+ * The buffer: text in and out byte for byte, editing, moving by whole characters and keeping the
+ * column up and down, and undo taking a run of typing back at once.
+ */
+import "std/test.gaz" use expect;
+import "buffer.gaz" use Buffer, visible;
+
+/* $text typed into $buffer a character at a time, as keys arrive */
+fn type_into(Buffer $buffer, string $text): null {
+    foreach (utf8_chars($text) as $char) {
+        $buffer.insert($char);
+    }
+}
+
+foreach (["", "a", "a\n", "a\n\nb", "\n"] as $text) {
+    expect("the text comes out as it went in: " .. to_string([$text]), Buffer($text).text(), $text);
+}
+expect("CRLF line breaks are read as line breaks", Buffer("a\r\nb").lines, ["a", "b"]);
+
+$b = Buffer("hello");
+$b.end();
+type_into($b, " world");
+expect("typing inserts at the cursor", $b.text(), "hello world");
+expect("one undo takes a run of typing back", [$b.undo(), $b.text()], [true, "hello"]);
+expect("redo makes it again", [$b.redo(), $b.text()], [true, "hello world"]);
+expect("nothing more to redo", $b.redo(), false);
+
+$b = Buffer("ab");
+$b.right();
+$b.insert("1\n2\n3");
+expect("a paste with line breaks makes lines", $b.lines, ["a1", "2", "3b"]);
+expect("and the cursor ends after it", [$b.row, $b.col], [2, 1]);
+
+$b = Buffer("    if (x) {");
+$b.end();
+$b.newline();
+expect("a line after an opening bracket is indented one more", $b.lines, ["    if (x) {", "        "]);
+$b.backspace();
+expect("backspace in indentation goes back to the last tab stop", $b.line(), "    ");
+$b.backspace();
+$b.backspace();
+expect("and at the start of a line joins it to the one before", [$b.lines, $b.col], [["    if (x) {"], 12]);
+
+$b = Buffer("    if (x) {");
+$b.end();
+$b.newline();
+type_into($b, "}");
+expect("a closing bracket typed first on a line goes back a tab stop", $b.lines, ["    if (x) {", "    }"]);
+expect("and undoes with what was typed", [$b.undo(), $b.lines], [true, ["    if (x) {", "        "]]);
+
+$b = Buffer("ab\ncd");
+$b.end();
+$b.delete();
+expect("delete at the end of a line joins the next", $b.lines, ["abcd"]);
+
+$b = Buffer("é😀x");
+$b.right();
+$b.right();
+expect("the cursor moves by whole characters", [$b.col, $b.column()], [6, 3]);
+$b.backspace();
+expect("and backspace deletes one", $b.text(), "éx");
+
+$b = Buffer("abcdef\nab\nabcdef");
+foreach ([1, 2, 3, 4] as $_) {
+    $b.right();
+}
+$b.down();
+expect("down to a shorter line stops at its end", $b.col, 2);
+$b.down();
+expect("and the next keeps the column it started at", $b.col, 4);
+
+$b = Buffer("\tx");
+$b.end();
+expect("a tab is drawn to the next stop", [visible("\tx"), $b.column()], ["    x", 5]);
+expect("a control character is drawn as ?", visible("a\x01b"), "a?b");
+$b.home();
+expect("home goes to the text after the indentation", $b.col, 1);
+$b.home();
+expect("and again to the start", $b.col, 0);
+
+$b = Buffer("x");
+expect("a new buffer is unmodified", $b.is_modified(), false);
+$b.insert("y");
+expect("an edit modifies it", $b.is_modified(), true);
+$b.mark_saved();
+expect("saving clears that", $b.is_modified(), false);

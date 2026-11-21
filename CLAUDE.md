@@ -136,9 +136,11 @@ composer ci                         # what CI runs, cold: phpstan with no result
   students register and take a course on GazLang and its toolkit, on SQLite, written from the docs
   alone; its lessons are Markdown files whose every `gaz` example its tests compile and run
   (`bin/gaz test apps/course/tests`). Both find their files from `main_dir()`, so they run from
-  any directory.
+  any directory. `apps/editor`: a terminal text editor on `std/tui.gaz` and `std/highlight.gaz`,
+  which compiles a `.gaz` file when it is saved and shows the first error
+  (`bin/gaz test apps/editor/tests`).
 - `gaz.json` (`{"name": "..."}`) marks a project's root: the repository's, `apps/todo`'s,
-  `apps/course`'s and `games/football`'s. A root-relative `import` resolves from the nearest one
+  `apps/course`'s, `apps/editor`'s and `games/football`'s. A root-relative `import` resolves from the nearest one
   above the module, and the compiler refuses any key but `"name"` (see "Modules and namespaces").
 - `editors/`: TextMate grammars, `gaz/gaz.tmLanguage` for source, `gzb/gzb.tmLanguage` for
   bytecode and `gazml/gazml.tmLanguage` for templates (HTML with GazLang embedded: `{{ }}`,

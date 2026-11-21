@@ -1,0 +1,304 @@
+/*
+ * The editor: a Buffer on screen with line numbers, highlighted by std/highlight.gaz, and a
+ * status line at the bottom. Saving a GazLang file asks the compiler about it (gaz -c), and the
+ * first error it finds is shown in the status line and marked in the gutter.
+ *
+ * Nothing here talks to the terminal: draw() draws into a tui::Screen and handle() takes keys as
+ * term::Input gives them, so it is all tested by pressing keys and reading the screen's lines.
+ */
+namespace editor;
+
+import "std/term.gaz";
+import "std/tui.gaz";
+import "std/highlight.gaz";
+import "std/fs.gaz";
+import "buffer.gaz";
+
+// What highlight's classes are drawn in
+const STYLES = {
+    "kw" => "bold magenta",
+    "lit" => "cyan",
+    "num" => "cyan",
+    "str" => "green",
+    "com" => "dim italic",
+    "var" => "yellow",
+    "mem" => "blue",
+    "ty" => "cyan",
+    "fn" => "bright_blue",
+    "op" => "",
+    "" => "",
+};
+
+// The highlighter's language for a file's extension; any other file is plain text
+const LANGUAGES = {"gaz" => "gaz", "gzb" => "gzb", "gazml" => "gazml", "sh" => "bash"};
+
+const STATUS_HEIGHT = 1;
+const GUTTER_GAP = 1;       // blank columns between a line number and the text
+const NUMBER_STYLE = "dim";
+const PROBLEM_STYLE = "bold red";
+const STATUS_STYLE = "inverse";
+const HELP = "ctrl+s save  ctrl+q quit  ctrl+z undo  ctrl+y redo  ctrl+g go to the error";
+
+/**
+ * Where the compiler last said the file is wrong: the line (from 1, or 0 when it named none)
+ * and what it said
+ */
+pub readonly kind Problem {
+    pub fn _(pub int #line, pub string #message);
+}
+
+/**
+ * The compiler's first error in what `gaz -c` wrote to standard error, as a Problem:
+ * "Error: Unexpected ';' at file.gaz:3" is Problem(3, "Unexpected ';'")
+ */
+pub fn problem_in(string $stderr): Problem {
+    $first = split(trim($stderr), "\n")[0];
+    if (starts_with($first, "Error: ")) {
+        $first = slice($first, len("Error: "));
+    }
+    $at = last_index_of($first, " at ");
+    if ($at == null) {
+        return Problem(0, $first);
+    }
+    $place = slice($first, $at + len(" at "));
+    $colon = last_index_of($place, ":");
+    $line = $colon == null ? null : to_int(slice($place, $colon + 1), null);
+    if ($line == null) {
+        return Problem(0, $first);
+    }
+    return Problem($line, slice($first, 0, $at));
+}
+
+// Where $needle last starts in $text, or null
+fn last_index_of(string $text, string $needle): ?int {
+    $found = null;
+    $at = index_of($text, $needle);
+    while ($at != null) {
+        $found = $at;
+        $at = index_of($text, $needle, $at + 1);
+    }
+    return $found;
+}
+
+/**
+ * A file being edited, and how it is shown
+ */
+pub kind Editor {
+    #language;
+    /* The first line and display column shown, and how many lines the last draw had room for */
+    #top = 0;
+    #left = 0;
+    #height = 1;
+    /* What the status line says until the next key: what was done, or why it couldn't be */
+    pub #note = "";
+    pub ?Problem #problem = null;
+    /* Whether ctrl+q has been pressed once over unsaved changes */
+    #quitting = false;
+    /* The highlighted lines, and the buffer's version they are of */
+    #pieces = [];
+    #highlighted = -1;
+
+    /**
+     * $buffer, saved to $path
+     */
+    pub fn _(pub Buffer #buffer, pub string #path) {
+        $dot = last_index_of($path, ".");
+        $extension = $dot == null ? "" : slice($path, $dot + 1);
+        #language = LANGUAGES[$extension] ?? "";
+    }
+
+    /**
+     * An editor on the file at $path, or on a new one if there is nothing there yet
+     */
+    pub static fn open(string $path): Editor {
+        if (!file_exists($path)) {
+            $editor = Editor(Buffer(), $path);
+            $editor.note = "New file";
+            return $editor;
+        }
+        return Editor(Buffer(read_file($path)), $path);
+    }
+
+    /* ---- Keys ---------------------------------------------------------------------------- */
+
+    /**
+     * Take a key: "quit" when the editor is done, null otherwise
+     */
+    pub fn handle(map $key): ?string {
+        $name = term::name($key);
+        if ($name == "ctrl+q") {
+            return #quit();
+        }
+        #quitting = false;
+        #note = "";
+        $typed = term::text($key);
+        if ($typed != null) {
+            #buffer.insert($typed);
+            return null;
+        }
+        #edit_or_move($name, $key);
+        return null;
+    }
+
+    /* What a key that isn't a character does */
+    fn edit_or_move(string $name, map $key): null {
+        match ($name) {
+            "paste" => { #buffer.insert($key["text"]); }
+            "enter" => { #buffer.newline(); }
+            "tab" => { #buffer.tab(); }
+            "backspace", "ctrl+h" => { #buffer.backspace(); }
+            "delete" => { #buffer.delete(); }
+            "left" => { #buffer.left(); }
+            "right" => { #buffer.right(); }
+            "up" => { #buffer.up(); }
+            "down" => { #buffer.down(); }
+            "home", "ctrl+a" => { #buffer.home(); }
+            "end", "ctrl+e" => { #buffer.end(); }
+            "page_up" => { #buffer.up(#height); }
+            "page_down" => { #buffer.down(#height); }
+            "ctrl+home" => { #buffer.go_to(0); }
+            "ctrl+end" => { #buffer.go_to_end(); }
+            "ctrl+z" => { #note = #buffer.undo() ? "" : "Nothing to undo"; }
+            "ctrl+y" => { #note = #buffer.redo() ? "" : "Nothing to redo"; }
+            "ctrl+s" => { #save(); }
+            "ctrl+g" => { #go_to_problem(); }
+            "f1" => { #note = HELP; }
+            default => {}
+        }
+    }
+
+    /* "quit", unless there are unsaved changes and this is the first ctrl+q */
+    fn quit(): ?string {
+        if (!#buffer.is_modified() || #quitting) {
+            return "quit";
+        }
+        #quitting = true;
+        #note = "Unsaved changes: ctrl+q again quits, ctrl+s saves";
+        return null;
+    }
+
+    /* Write the file, then ask the compiler about it */
+    fn save(): null {
+        try {
+            fs::write_atomic(#path, #buffer.text());
+        } catch (Error $e) {
+            #note = "Not saved: " .. $e.message;
+            return null;
+        }
+        #buffer.mark_saved();
+        $count = len(#buffer.lines);
+        #note = "Saved " .. $count .. ($count == 1 ? " line" : " lines");
+        #check();
+    }
+
+    /* What the compiler says about the file as saved, when it is GazLang */
+    fn check(): null {
+        #problem = null;
+        if (#language != "gaz") {
+            return null;
+        }
+        $result = run([program_path(), "-c", #path]);
+        if ($result["status"] != 0) {
+            #problem = problem_in($result["stderr"]);
+        }
+    }
+
+    fn go_to_problem(): null {
+        if (#problem == null || #problem.line == 0) {
+            #note = "No error to go to";
+            return null;
+        }
+        #buffer.go_to(#problem.line - 1);
+    }
+
+    /* ---- Drawing ------------------------------------------------------------------------- */
+
+    /**
+     * Draw it on the whole of $screen: the text with its line numbers, and the status line
+     */
+    pub fn draw(tui::Screen $screen): null {
+        [$body, $status] = $screen.bounds().split_bottom(STATUS_HEIGHT);
+        $digits = len(to_string(len(#buffer.lines)));
+        [$gutter, $text] = $body.split_left($digits + GUTTER_GAP);
+        #height = max($body.height, 1);
+        #scroll($text.width);
+        $pane = $screen.pane($text);
+        $last = min(#top + $body.height, len(#buffer.lines));
+        for ($row = #top; $row < $last; $row++) {
+            $n = $row - #top;
+            #draw_number($screen, $gutter.line($n), $row, $digits);
+            #draw_line($pane, $n + 1, $row);
+        }
+        $pane.cursor(#buffer.column() - #left + 1, #buffer.row - #top + 1);
+        #draw_status($screen, $status);
+    }
+
+    /* Keep the cursor on screen: in the lines shown, and at least a column from the right edge */
+    fn scroll(int $width): null {
+        $row = #buffer.row;
+        if ($row < #top) {
+            #top = $row;
+        }
+        if ($row >= #top + #height) {
+            #top = $row - #height + 1;
+        }
+        $column = #buffer.column();
+        if ($column < #left) {
+            #left = $column;
+        }
+        if ($column >= #left + $width) {
+            #left = $column - $width + 1;
+        }
+    }
+
+    fn draw_number(tui::Screen $screen, tui::Rect $line, int $row, int $digits): null {
+        $is_problem = #problem != null && #problem.line == $row + 1;
+        $number = to_string($row + 1);
+        tui::label($screen, $line.split_left($digits)[0], $number, $is_problem ? PROBLEM_STYLE : NUMBER_STYLE, "right");
+    }
+
+    /* Line $row of the text, on row $n of $pane, its pieces each in its colour */
+    fn draw_line(tui::Pane $pane, int $n, int $row): null {
+        $at = 0;
+        foreach (#pieces_of($row) as $piece) {
+            $shown = visible($piece.text, $at);
+            $pane.put($at - #left + 1, $n, $shown, STYLES[$piece.class] ?? "");
+            $at += utf8_width($shown);
+        }
+    }
+
+    /*
+     * The highlighted pieces of line $row; the whole text is highlighted again when it has changed.
+     * ponytail: that costs ~150ms a keystroke on the 6000-line compiler/parser.gaz; re-lexing from
+     * the edited line wants the lexer to start mid-file (#94)
+     */
+    fn pieces_of(int $row): list {
+        if (#highlighted != #buffer.version) {
+            #pieces = highlight::lines(#language, #buffer.text());
+            #highlighted = #buffer.version;
+        }
+        return #pieces[$row] ?? [];
+    }
+
+    /* The file's name, whether it has changed, the note or the problem, and where the cursor is */
+    fn draw_status(tui::Screen $screen, tui::Rect $status): null {
+        $screen.fill($status, " ", STATUS_STYLE);
+        $place = "Ln " .. (#buffer.row + 1) .. ", Col " .. (#buffer.column() + 1) .. " ";
+        [$left, $right] = $status.split_right(len($place));
+        $name = " " .. #path .. (#buffer.is_modified() ? " [+]" : "");
+        tui::label($screen, $left, $name .. "   " .. #message(), STATUS_STYLE);
+        tui::label($screen, $right, $place, STATUS_STYLE, "right");
+    }
+
+    /* What the status line says beside the name */
+    fn message(): string {
+        if (#note != "") {
+            return #note;
+        }
+        if (#problem != null) {
+            $where = #problem.line == 0 ? "" : " (line " .. #problem.line .. ", ctrl+g)";
+            return #problem.message .. $where;
+        }
+        return "f1 keys";
+    }
+}

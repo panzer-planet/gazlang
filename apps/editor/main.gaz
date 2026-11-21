@@ -1,0 +1,17 @@
+/*
+ * A text editor for the terminal, for GazLang most of all. Needs a terminal.
+ *
+ *   bin/gaz apps/editor/main.gaz FILE
+ *
+ * FILE needn't exist yet. Saving a .gaz file compiles it and shows the first error.
+ */
+import "std/tui.gaz";
+import "editor.gaz" use Editor;
+
+$arguments = args();
+if (len($arguments) != 1) {
+    print_error("Usage: bin/gaz apps/editor/main.gaz FILE\n");
+    exit(2);
+}
+$editor = Editor::open($arguments[0]);
+tui::interact($screen -> $editor.draw($screen), $key -> $editor.handle($key), options: {"paste" => true});
