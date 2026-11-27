@@ -157,6 +157,7 @@ php tools/snippets.php                                 # after adding tests: col
 php tools/progress.php [FILTER] [--update]             # what differs from tests/expected; records it
 php tools/coverage.php [file.c]                        # which lines of the C VM the harness never runs
 php tools/bench.php                                    # gaz against PHP and Python
+php tools/load.php                                     # the web server under wrk, every answer checked
 ```
 
 ## Tests

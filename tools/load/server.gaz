@@ -1,0 +1,58 @@
+/*
+ * The server tools/load.php drives with wrk and tools/load/check.go checks under load.
+ *
+ *   bin/gaz tools/load/server.gaz PORT WORKERS [tls]
+ *
+ *   /        "ok", the least a handler can do
+ *   /echo    the method, the target and the body, each on a line of its own, so a client can tell
+ *            its own answer from anyone else's
+ *   /app     what a small app does per request: a session read and written, and a JSON body
+ *
+ * The access log is on, as it is by default; load.php sends it to /dev/null.
+ */
+
+import "std/http.gaz";
+import "std/json.gaz";
+
+const SESSION_SECRET = "the load server's session secret";
+const ITEMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const TLS = {"certificate" => "tests/fixtures/tls/cert.pem", "key" => "tests/fixtures/tls/server.pem"};
+
+$args = args();
+$port = to_int($args[0] ?? "", null);
+$count = to_int($args[1] ?? "4", null);
+if ($port == null || $count == null) {
+    print_error("Usage: server.gaz PORT [WORKERS] [tls]\n");
+    exit(2);
+}
+$options = {"max_body" => 1048576};
+if (($args[2] ?? "") == "tls") {
+    $options["tls"] = TLS;
+}
+
+$listener = socket_listen("127.0.0.1", $port);
+workers($count);
+http::serve($listener, $request -> match ($request["path"]) {
+    "/" => {"body" => "ok\n"},
+    "/echo" => {"body" => echo_body($request)},
+    "/app" => app($request),
+    default => {"status" => 404, "body" => "no page\n"},
+}, $options);
+
+// What /echo answers: enough of the request that no other request's answer could match it
+fn echo_body($request) {
+    $target = $request["path"];
+    if ($request["query"] != "") {
+        $target ..= "?" .. $request["query"];
+    }
+    return $request["method"] .. "\n" .. $target .. "\n" .. $request["body"];
+}
+
+// A session counted and written back, and a little JSON, as a small app's page would
+fn app($request) {
+    $session = http::session($request, SESSION_SECRET);
+    $session["visits"] = ($session["visits"] ?? 0) + 1;
+    $body = json::encode({"visits" => $session["visits"], "items" => ITEMS});
+    $response = {"headers" => {"Content-Type" => "application/json"}, "body" => $body};
+    return http::session_cookie($response, $session, SESSION_SECRET);
+}

@@ -70,6 +70,9 @@ bin/gaz compiler/gazlang.gaz ast < tests/programs/errors.gaz
 # (over an hour: collecting is quadratic, and the entries that compile the compiler take longest)
 php tools/coverage.php [file.c]
 php tools/bench.php
+
+# Load the web server with wrk and check every answer under load (needs wrk and go; a table, not a test)
+php tools/load.php [SECONDS] [FILTER]
 make -C vm stress && GAZVM=vm/build/gazvm-stress php tools/progress.php
 
 vendor/bin/phpstan analyse          # must be clean
@@ -123,7 +126,8 @@ composer ci                         # what CI runs, cold: phpstan with no result
   and the CLI, `gc.c` the cycle collector, `net.c` sockets and TLS, `db.c` with `sqlite.c` and `pg.c` databases, `term.c` raw mode and keys, `workers.c` `workers()` and its master reading request heads, `watch.c` `gaz --watch`, `crypto.c` random bytes, hashes and password hashes, `siphash.c` the hash behind every map, `unicode.c` case mapping from `unicode_tables.h`.
 - `tools/`: the PHP scripts that work on the whole project rather than run as tests:
   `progress.php` and `snippets.php` record, `fuzz.php` fuzzes, `coverage.php` measures the C VM's
-  coverage, `bench.php` times gaz against PHP and Python on the programs in `tools/bench/`, and
+  coverage, `bench.php` times gaz against PHP and Python on the programs in `tools/bench/`,
+  `load.php` loads `tools/load/server.gaz` with wrk and checks its answers with `tools/load/check.go`, and
   `unicode.php` writes `vm/unicode_tables.h` from the Unicode Character Database.
   What they build or save goes in `vm/build/` (gitignored).
 - `lib/`: the standard library in GazLang. `examples/`: sample programs that nothing tests
