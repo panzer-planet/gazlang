@@ -9,6 +9,11 @@ namespace GazLang\Tests;
  * hard (ß and ligatures that grow, İ, the capital sigma whose lowercase depends on the word, and
  * case-ignorable apostrophes, combining marks and modifier letters around it), and slices of
  * random text at positions inside, outside and at the ends of it, against mb_substr().
+ *
+ * PHP's Unicode is whatever its build carries, and may be newer than the tables': where the two
+ * disagree about a character on its own, the Unicode Character Database of the tables' version,
+ * checked in under tests/fixtures/unicode, says who is right. It is the standard; the oracles are
+ * there for sharing no code with gaz.
  */
 class Utf8CaseTest extends GazLangTestCase
 {
@@ -73,25 +78,99 @@ class Utf8CaseTest extends GazLangTestCase
     }
 
     /**
-     * Every line where gaz and the oracle differ, each as hex, up to a few
+     * The characters a line of the database's mapping column names, as text
+     */
+    private static function characters(string $codes): string
+    {
+        return implode('', array_map(fn ($code) => mb_chr((int) hexdec($code), 'UTF-8'), preg_split('/\s+/', trim($codes), -1, PREG_SPLIT_NO_EMPTY)));
+    }
+
+    /**
+     * A file of the Unicode Character Database at the tables' version: its lines' fields, without
+     * comments
+     *
+     * @return list<list<string>>
+     */
+    private static function database(string $file): array
+    {
+        preg_match('/UNICODE_VERSION "([\d.]+)"/', (string) file_get_contents(self::ROOT.'/vm/unicode_tables.h'), $m);
+        $records = [];
+        foreach (file(self::ROOT."/tests/fixtures/unicode/{$m[1]}/{$file}", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+            $line = trim(explode('#', $line)[0]);
+            if ($line !== '') {
+                $records[] = array_map(trim(...), explode(';', $line));
+            }
+        }
+
+        return $records;
+    }
+
+    /**
+     * What the database says a character on its own maps to, for those it maps to anything but
+     * themselves: UnicodeData.txt's simple mappings, SpecialCasing.txt's full ones in their place
+     * where no condition is set on them, and CaseFolding.txt's common and full foldings
+     *
+     * @return array{array<string, string>, array<string, string>, array<string, string>} upper, lower and fold
+     */
+    private static function standard(): array
+    {
+        static $standard = null;
+        if ($standard !== null) {
+            return $standard;
+        }
+        $standard = [[], [], []];
+        foreach (self::database('UnicodeData.txt') as $fields) {
+            $character = self::characters($fields[0]);
+            foreach ([12, 13] as $n => $column) {
+                if (($fields[$column] ?? '') !== '') {
+                    $standard[$n][$character] = self::characters($fields[$column]);
+                }
+            }
+        }
+        foreach (self::database('SpecialCasing.txt') as $fields) {
+            if (($fields[4] ?? '') === '') {
+                $standard[0][self::characters($fields[0])] = self::characters($fields[3]);
+                $standard[1][self::characters($fields[0])] = self::characters($fields[1]);
+            }
+        }
+        foreach (self::database('CaseFolding.txt') as [$code, $status, $mapping]) {
+            if ($status === 'C' || $status === 'F') {
+                $standard[2][self::characters($code)] = self::characters($mapping);
+            }
+        }
+
+        return $standard;
+    }
+
+    /**
+     * Every line where gaz and the oracle differ, each as hex, up to a few. With $alone, each
+     * line is a character on its own, and one gaz maps as the database says is no difference: the
+     * oracle knows another Unicode than the tables. Those must stay few, or the oracle checks little.
      *
      * @param  list<string>  $lines
      * @return list<list<string>> What gaz gave
      */
-    private function assertMapsAsOracle(array $lines): array
+    private function assertMapsAsOracle(array $lines, bool $alone = false): array
     {
         [$gaz, $oracle] = self::mapped($lines);
         $names = ['utf8_upper', 'utf8_lower', 'utf8_fold'];
         $differ = [];
+        $forgiven = 0;
         foreach ($names as $n => $name) {
             $this->assertCount(count($lines), $gaz[$n]);
             foreach ($lines as $i => $line) {
+                if ($alone && $gaz[$n][$i] !== $oracle[$n][$i] && $gaz[$n][$i] === (self::standard()[$n][$line] ?? $line)) {
+                    $forgiven++;
+
+                    continue;
+                }
                 if ($gaz[$n][$i] !== $oracle[$n][$i] && count($differ) < 10) {
                     $differ[] = "{$name}({$line}) [".bin2hex($line).'] is '.bin2hex($gaz[$n][$i]).', not '.bin2hex($oracle[$n][$i]);
                 }
             }
         }
         $this->assertSame([], $differ);
+        $this->assertLessThan(100, $forgiven, 'the oracle and the tables know very different Unicodes');
 
         return $gaz;
     }
@@ -107,7 +186,7 @@ class Utf8CaseTest extends GazLangTestCase
                     $characters[] = mb_chr($code, 'UTF-8');
                 }
             }
-            $this->assertMapsAsOracle($characters);
+            $this->assertMapsAsOracle($characters, true);
         }
     }
 

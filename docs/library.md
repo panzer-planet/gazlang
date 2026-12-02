@@ -31,7 +31,10 @@ own](http.md).
   - `tests/Utf8CaseTest.php` checks every code point and random text heavy in the hard cases
     against both PHP's mbstring and ICU, and `utf8_slice` against `mb_substr`. The oracles map a
     line at a time, since mbstring given a whole text converts it in pieces and can miss what
-    follows a sigma at the end of one.
+    follows a sigma at the end of one. PHP's Unicode is its build's and may be newer than the
+    tables': where an oracle and gaz disagree about a character on its own, the Unicode Character
+    Database of the tables' version (`tests/fixtures/unicode`) says who is right, and gaz mapping
+    as it says is no difference. Moving to a new Unicode replaces those files too.
   - Title case waits for a program that wants it.
 - **Width by columns**: `utf8_width`, the columns a terminal draws text in, for the terminal
   toolkit (`term::width()` counted characters, so CJK and emoji were two columns off and a
