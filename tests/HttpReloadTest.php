@@ -92,6 +92,42 @@ class HttpReloadTest extends GazLangTestCase
     }
 
     /**
+     * The old master keeps its copy of each connection it hands over until the new one says it has
+     * it: macOS ends a connection its sender closed while it was on its way between processes, as
+     * soon as a unix socket is closed anywhere, and a master reaping workers closes their channels.
+     * So unix sockets are opened and closed throughout, which had most of the connections arrive
+     * dead when the copy was closed at the send; elsewhere it only checks none is lost.
+     */
+    public function test_a_reload_loses_no_idle_connection_while_unix_sockets_close(): void
+    {
+        [$master, $port] = $this->start('v1');
+        $kept = [];
+        for ($i = 0; $i < 200; $i++) {
+            $kept[] = $this->connect($port);
+            fwrite($kept[$i], "GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+            $this->assertSame('v1', self::body(self::readResponse($kept[$i])));
+        }
+        $churn = proc_open([PHP_BINARY, '-r', 'while (true) { [$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0); fclose($a); fclose($b); }'], [], $pipes);
+        $this->assertNotFalse($churn);
+        $this->processes[] = $churn;
+
+        $this->write('v2');
+        posix_kill(proc_get_status($master)['pid'], SIGUSR2);
+        $this->waitForLog('gaz: reloaded: pid ');
+        $lost = 0;
+        foreach ($kept as $socket) {
+            fwrite($socket, "GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+            try {
+                $lost += self::body(self::readResponse($socket)) === 'v2' ? 0 : 1;
+            } catch (\RuntimeException) {
+                $lost++;
+            }
+        }
+        $this->assertSame(0, $lost, 'idle connections were closed by the reload');
+        $this->assertFalse(self::ended($master)['running'], 'the old master is still running');
+    }
+
+    /**
      * New code that can't start, in each way it can fail: a change to the server, and what the log says
      *
      * @return array<string, array{string, string, string}>

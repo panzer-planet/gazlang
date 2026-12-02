@@ -446,6 +446,7 @@ bool worker_deadline(int fd, double seconds, Str *answer, Str *line) {
 #define RELOAD_READY 'R'              /* new master -> old, one byte: it serves from here (see "Reloading") */
 #define RELOAD_ELSEWHERE 'L'          /* or: it serves another listener than the one handed down */
 #define MSG_HANDOFF 'H'               /* old master -> new: a connection from its table, with what it sent */
+#define RELOAD_TAKEN 'T'              /* new master -> old, one byte for each H: it has the descriptor */
 #define FLAG_IDLE 1                   /* on an H: it waits for its next request */
 #define CHANNEL_BUFFER (256 * 1024)   /* bytes each end of a channel holds: more than a message, so a send doesn't wait */
 #define CHANNEL_CHUNK 65536           /* bytes the master reads from a channel at a time */
@@ -1048,6 +1049,10 @@ typedef struct {
     pid_t new_pid;          /* a reload's new master, from its start until it ends; 0 when none */
     int to_new;             /* this end of the hand-off to it, -1 when none */
     int from_old;           /* a reload's new master: its end of the hand-off from the old one, until that ends */
+    int *unacked;           /* the connections sent to the new master that it hasn't said it has, oldest
+                               first from unacked_start: this one's copies, kept open until then */
+    int unacked_start, unacked_len, unacked_cap;
+    int taken_unsaid;       /* a new master: the connections it has taken and not yet told the old one of */
     bool draining;          /* the new master serves: this one forwards and finishes */
     double drain_since;
     int paused_listener;    /* draining: the listener, kept in case the new master dies; -1 otherwise */
@@ -1083,6 +1088,55 @@ static void conn_close(Pool *pool, int k) {
     while (pool->top > 0 && pool->conns[pool->top - 1].fd < 0) pool->top--;
 }
 
+/* How many connections the new master has been sent and hasn't said it has */
+static int unacked_count(Pool *pool) { return pool->unacked_len - pool->unacked_start; }
+
+/* The hand-off to the new master is over, however it ended: this one's copies of the connections
+   it was sent and never said it has are closed, which a new master that has gone took with it */
+static void end_handoff(Pool *pool) {
+    while (unacked_count(pool) > 0) close(pool->unacked[pool->unacked_start++]);
+    pool->unacked_start = pool->unacked_len = 0;
+    if (pool->to_new >= 0) close(pool->to_new);
+    pool->to_new = -1;
+}
+
+/*
+ * The new master's word for each connection it has taken (RELOAD_TAKEN), oldest first as they were
+ * sent: only now is this one's copy closed. macOS ends a connection whose sender closed it while it
+ * was still on its way, as soon as any unix socket anywhere is closed (its collector of descriptors
+ * in flight takes it for unreachable), and a master reaping its workers closes their channels, so
+ * closing at the send lost a good part of a full table at a reload under load. The hand-off's end
+ * is the new master's: what it hadn't taken goes with it.
+ */
+static void take_acks(Pool *pool) {
+    char taken[256];
+    while (pool->to_new >= 0) {
+        ssize_t n = recv(pool->to_new, taken, sizeof taken, MSG_DONTWAIT);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
+        if (n <= 0) {
+            end_handoff(pool);
+            return;
+        }
+        for (ssize_t k = 0; k < n && unacked_count(pool) > 0; k++) close(pool->unacked[pool->unacked_start++]);
+        if (unacked_count(pool) == 0) pool->unacked_start = pool->unacked_len = 0;
+    }
+}
+
+/* A new master says which connections it has taken, a byte each, without waiting: an old master
+   that isn't reading (one from before this was said, or one busy sending) is told at a later turn */
+static void say_taken(Pool *pool) {
+    char taken[64];
+    memset(taken, RELOAD_TAKEN, sizeof taken);
+    while (pool->taken_unsaid > 0 && pool->from_old >= 0) {
+        size_t some = pool->taken_unsaid < (int)sizeof taken ? (size_t)pool->taken_unsaid : sizeof taken;
+        ssize_t n = send(pool->from_old, taken, some, MSG_DONTWAIT);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return;
+        pool->taken_unsaid -= (int)n;
+    }
+}
+
 /* Everything the master holds for its workers and their connections: freed by the master at its
    end, and by each worker as it is forked, which must not keep a copy of any of the master's
    descriptors (a connection the master closed would stay open in it) */
@@ -1093,8 +1147,9 @@ static void pool_free(Pool *pool) {
     }
     if (pool->listener >= 0) close(pool->listener);
     if (pool->paused_listener >= 0) close(pool->paused_listener);
-    if (pool->to_new >= 0) close(pool->to_new);
+    end_handoff(pool);
     if (pool->from_old >= 0) close(pool->from_old);
+    free(pool->unacked);
     free(pool->channels);
     free(pool->drained);
     free(pool->conns);
@@ -1195,21 +1250,34 @@ static void first_byte(Pool *pool, Conn *c, double t) {
     }
 }
 
-/* A connection to the new master (see "Reloading"), and closed here; closed only, if it has gone */
+/* A connection to the new master (see "Reloading"), this one's copy kept until the new one says it
+   has it (take_acks()); closed only, if it has gone */
 static void forward_conn(Pool *pool, int fd, const char *data, size_t len, bool idle, double at, uint32_t served) {
+    /* What it has said so far is read before each send, so its words never fill the hand-off while
+       this one sends a whole table without a wait between */
+    take_acks(pool);
+    if (pool->to_new < 0) {
+        close(fd);
+        return;
+    }
     /* Linux refuses a descriptor past what may be in flight at once (ETOOMANYREFS) until the new
        master has taken some; nothing of the message went, so it is sent again */
-    bool sent = pool->to_new < 0;
+    bool sent = false;
     for (int tries = 0; !sent && tries < 100; tries++) {
         sent = send_message(pool->to_new, MSG_HANDOFF, idle ? FLAG_IDLE : 0, at, served, data, len, fd);
         if (!sent && errno != ETOOMANYREFS) break;
         if (!sent) pause_briefly();
     }
     if (!sent) {
-        close(pool->to_new);
-        pool->to_new = -1;
+        end_handoff(pool);
+        close(fd);
+        return;
     }
-    close(fd);
+    if (pool->unacked_len == pool->unacked_cap) {
+        pool->unacked_cap = pool->unacked_cap ? 2 * pool->unacked_cap : 64;
+        pool->unacked = xrealloc(pool->unacked, (size_t)pool->unacked_cap * sizeof *pool->unacked);
+    }
+    pool->unacked[pool->unacked_len++] = fd;
 }
 
 /* A connection into the table, with what it already sent (a kept-open one's bytes read past its
@@ -1583,8 +1651,9 @@ static void drop_listener(Pool *pool) {
  * stops listening, sends every connection in its table to the new one (an H each: the bytes read so
  * far, when its head began, the requests served on it, and the descriptor), as it does every
  * kept-open connection a worker gives back from then on, asks each worker to stop as it goes idle,
- * and exits 0 once they all have and SETTLE seconds have passed. Nothing changes before the byte,
- * so a new program that fails to start (the hand-off ends, or it is reaped, first) costs nothing:
+ * and exits 0 once they all have, SETTLE seconds have passed and the new master has said it has
+ * every connection it was sent (a RELOAD_TAKEN byte each: see take_acks() for why). Nothing
+ * changes before the ready byte, so a new program that fails to start (the hand-off ends, or it is reaped, first) costs nothing:
  * the old pool serves on and says why. A second SIGUSR2 while one is starting ends that one and
  * starts another, the way out of a start that hangs.
  *
@@ -1637,8 +1706,7 @@ static void read_ready(Pool *pool) {
         pool->new_pid = 0;
     }
     if (n != 1 || ready != RELOAD_READY) {
-        close(pool->to_new);
-        pool->to_new = -1;
+        end_handoff(pool);
         return;
     }
     fprintf(stderr, "gaz: reloaded: pid %d serves from here; these workers finish and leave\n", (int)pool->new_pid);
@@ -1690,6 +1758,7 @@ static void take_forwarded(Pool *pool) {
     memcpy(&at, header + AT_TIME, sizeof at);
     memcpy(&served, header + AT_SERVED, sizeof served);
     bool idle = header[AT_FLAGS] & FLAG_IDLE;
+    pool->taken_unsaid++;
     int k = conn_add(pool, fds[0], payload, len, idle, served);
     free(payload);
     if (k < 0 || idle) return;
@@ -1715,6 +1784,7 @@ static bool has_room(Pool *pool) {
 static void take_all_forwarded(Pool *pool) {
     do take_forwarded(pool);
     while (pool->from_old >= 0 && has_room(pool) && poll(&(struct pollfd){.fd = pool->from_old, .events = POLLIN}, 1, 0) == 1);
+    say_taken(pool);
 }
 
 /*
@@ -1729,7 +1799,8 @@ static void master_wait(Pool *pool, int ms) {
     for (int i = 0; i < 2 * pool->count; i++) {
         if (pool->channels[i].fd >= 0) watch_add(w, pool->channels[i].fd, -2 - i);
     }
-    if (pool->to_new >= 0 && !pool->draining) watch_add(w, pool->to_new, TO_NEW_TAG);
+    if (pool->to_new >= 0) watch_add(w, pool->to_new, TO_NEW_TAG);
+    say_taken(pool);
     if (pool->registered) {
         if (pool->from_old >= 0 && has_room(pool)) watch_add(w, pool->from_old, FROM_OLD_TAG);
         if (pool->listener >= 0 && has_room(pool) && pool->now >= pool->listener_rest) {
@@ -1749,6 +1820,7 @@ static void master_wait(Pool *pool, int ms) {
         if (!w->fds[e].revents) continue;
         int tag = w->tags[e];
         if (tag == LISTENER_TAG) accept_some(pool);
+        else if (tag == TO_NEW_TAG && pool->draining) take_acks(pool);
         else if (tag == TO_NEW_TAG) read_ready(pool);
         else if (tag == FROM_OLD_TAG) take_all_forwarded(pool);
         else if (tag >= 0) read_conn(pool, tag);
@@ -1892,8 +1964,7 @@ static void start_reload(Pool *pool) {
         /* Reaped as anything else this master didn't start as a worker, without a word */
         pool->new_pid = 0;
     }
-    if (pool->to_new >= 0) close(pool->to_new);
-    pool->to_new = -1;
+    end_handoff(pool);
     int listeners[MOST_LISTENERS];
     int count = net_listeners(listeners, MOST_LISTENERS - 1);
     bool served = false;
@@ -1979,8 +2050,7 @@ static void take_back(Pool *pool) {
     pool->draining = false;
     pool->listener = pool->paused_listener;
     pool->paused_listener = -1;
-    if (pool->to_new >= 0) close(pool->to_new);
-    pool->to_new = -1;
+    end_handoff(pool);
     pool->taking_back = true;
     notify_main_pid(getpid());
 }
@@ -1996,9 +2066,8 @@ static void new_master_ended(Pool *pool, int status) {
         if (!ended_well) take_back(pool);
     } else {
         fprintf(stderr, "gaz: reload failed: the new program %s before it was ready; still serving the old code\n", how);
-        if (pool->to_new >= 0) close(pool->to_new);
-        pool->to_new = -1;
     }
+    end_handoff(pool);
     pool->new_pid = 0;
 }
 
@@ -2119,8 +2188,9 @@ bool start_workers(int64_t count, Value *out) {
     int alive = n, failed = -1;
     double looked = 0;   /* when the master last looked at its workers */
     /* Draining, it stays SETTLE seconds even once its workers have gone, to take the pool back from
-       a new one that fails in its first second */
-    while ((alive > 0 || (pool.draining && pool.now - pool.drain_since < SETTLE)) && failed < 0 && !stop_signal) {
+       a new one that fails in its first second, and until the new one has every connection it was
+       sent (take_acks()), which this one's end would close under it */
+    while ((alive > 0 || (pool.draining && (pool.now - pool.drain_since < SETTLE || unacked_count(&pool) > 0))) && failed < 0 && !stop_signal) {
         /*
          * ponytail: the master looks at its workers (waitpid(), the slots, hand-overs) every
          * POLL_MS, which is how long a restart, a stop or noticing a hand-over can wait (it can't

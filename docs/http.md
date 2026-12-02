@@ -163,6 +163,18 @@ needs non-blocking sockets and callbacks or coroutines the language doesn't have
     kept-open one a worker gives back afterwards (`conn_add()` forwards while draining).
     - The new master reads the hand-off only while its table has room, so the old one waits rather
       than a connection being closed.
+    - **The old master keeps its copy of each connection until the new one says it has it**
+      (`RELOAD_TAKEN`, a byte back on the hand-off for each, `take_acks()`), and doesn't end before
+      (or `STOP_GRACE` after the hand-over, for a new master that never says). macOS ends a
+      connection its sender closed while it was still on its way between processes, as soon as any
+      unix socket is closed anywhere, and a master reaping its workers closes their channels: with
+      the copy closed at the send, a reload under load would lose a good part of a full table,
+      and give a request whose body was on its way a 400. The same reason a worker's connection is
+      the master's until the worker's next message. Tested by `HttpReloadTest`'s
+      `loses_no_idle_connection_while_unix_sockets_close`, which closes unix sockets throughout,
+      and by `tools/load.php` reloading with a full table under load.
+    - The new master says so without waiting (`say_taken()`), so an old master that isn't reading
+      (one busy sending its table, or one from before this) can't hold it up.
     - The old master asks each worker to stop once it waits for a connection
       (`drain_idle_workers()`), starts none again, and exits 0 once they have all ended and
       `SETTLE` (a second) has passed, or kills the rest after `STOP_GRACE`.
