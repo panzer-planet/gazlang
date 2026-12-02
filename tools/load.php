@@ -103,9 +103,30 @@ $start = function (int $port, bool $tls, array $words): mixed {
     throw new RuntimeException('the server did not start; see '.LOG);
 };
 
+/*
+ * What the master and the idle connections' holder have written to the log so far. It also takes
+ * an access line for every request, megabytes of them, so only what is new is read each time and
+ * only those lines are kept.
+ */
+$read = 0;
+$kept = '';
+$notes = function () use (&$read, &$kept): string {
+    $new = (string) file_get_contents(LOG, false, null, $read);
+    $end = strrpos($new, "\n");
+    if ($end === false) {
+        return $kept;
+    }
+    $read += $end + 1;
+    foreach (preg_grep('/^(gaz: |FAIL )/', explode("\n", substr($new, 0, $end))) as $line) {
+        $kept .= $line."\n";
+    }
+
+    return $kept;
+};
+
 // The master serving now: the last one a "reloaded" line names, or the one started
-$master = function (mixed $server): int {
-    preg_match_all('/gaz: reloaded: pid (\d+)/', (string) file_get_contents(LOG), $found);
+$master = function (mixed $server) use ($notes): int {
+    preg_match_all('/gaz: reloaded: pid (\d+)/', $notes(), $found);
 
     return $found[1] === [] ? proc_get_status($server)['pid'] : (int) end($found[1]);
 };
@@ -132,8 +153,8 @@ $stopServer = function (mixed $server, int $port) use ($master, $processes): ?st
 };
 
 // What the master logged, each line once with how often, numbers aside
-$logged = function (): array {
-    $lines = preg_grep('/^gaz: /', explode("\n", (string) file_get_contents(LOG)));
+$logged = function () use ($notes): array {
+    $lines = preg_grep('/^gaz: /', explode("\n", $notes()));
 
     return array_count_values(array_map(fn ($line) => preg_replace('/\d+/', 'N', $line), $lines));
 };
@@ -157,7 +178,7 @@ $ask = function (int $port, bool $tls, string $path): mixed {
  * close that stands for it, which is also all a worker killed meanwhile leaves), and "reload"
  * sends the master SIGUSR2 once the last reload has finished.
  */
-$disturb = function (mixed $checker, mixed $server, int $port, bool $tls, array $chaos) use ($master, $ask): array {
+$disturb = function (mixed $checker, mixed $server, int $port, bool $tls, array $chaos) use ($master, $ask, $notes): array {
     $problems = [];
     $kills = 0;
     $seen = [];
@@ -190,7 +211,7 @@ $disturb = function (mixed $checker, mixed $server, int $port, bool $tls, array 
         usleep(50_000);
         $now = microtime(true);
         $current = $master($server);
-        if ($reloadSent !== null && substr_count((string) file_get_contents(LOG), 'gaz: reloaded: pid ') > $reloads) {
+        if ($reloadSent !== null && substr_count($notes(), 'gaz: reloaded: pid ') > $reloads) {
             $reloads++;
             $reloadSent = null;
             $due['reload'] = $now + RELOAD_EVERY;
@@ -201,7 +222,7 @@ $disturb = function (mixed $checker, mixed $server, int $port, bool $tls, array 
             $due['reload'] = INF;
         }
         // The master's children are its workers and, while it reloads, the new program
-        preg_match_all('/starting the new program \(pid (\d+)\)/', (string) file_get_contents(LOG), $programs);
+        preg_match_all('/starting the new program \(pid (\d+)\)/', $notes(), $programs);
         foreach (array_filter(explode("\n", (string) shell_exec("pgrep -P {$current}"))) as $pid) {
             if (! in_array($pid, $programs[1], true)) {
                 $seen[$pid] ??= $now;
@@ -236,7 +257,7 @@ $disturb = function (mixed $checker, mixed $server, int $port, bool $tls, array 
         $settle(false);
     }
     // A reload under way finishes before the stop, which would otherwise go to the old master
-    while ($reloadSent !== null && microtime(true) - $reloadSent < RELOAD_LIMIT && substr_count((string) file_get_contents(LOG), 'gaz: reloaded: pid ') <= $reloads) {
+    while ($reloadSent !== null && microtime(true) - $reloadSent < RELOAD_LIMIT && substr_count($notes(), 'gaz: reloaded: pid ') <= $reloads) {
         usleep(50_000);
     }
     $settle(true);
@@ -289,6 +310,8 @@ foreach ($cases as $name => $case) {
     $chaos = $case['chaos'] ?? [];
     $port = $freePort();
     file_put_contents(LOG, '');
+    $read = 0;
+    $kept = '';
     $server = $start($port, $tls, $case['server'] ?? []);
     $holder = isset($case['hold']) ? $hold($port, $case['hold'], $seconds) : null;
     $problems = [];
@@ -325,7 +348,7 @@ foreach ($cases as $name => $case) {
     if ($leftover !== null) {
         $problems[] = $leftover;
     }
-    $closed = substr_count((string) file_get_contents(LOG), 'FAIL a held connection was closed');
+    $closed = substr_count($notes(), 'FAIL a held connection was closed');
     if ($closed > 0) {
         $problems[] = "{$closed} of the idle connections held were closed";
     }

@@ -49,7 +49,7 @@ class DateTest extends GazLangTestCase
         $spans = [];
         $last = null;
         foreach ($lines as $line) {
-            if (! preg_match('/  \w{3} (\w{3}) +(\d+) (\d\d):(\d\d):(\d\d) (-?\d+) UT = .* (\S+) isdst=(\d) gmtoff=(-?\d+)$/', $line, $m)) {
+            if (! preg_match('/  \w{3} (\w{3}) +(\d+) (\d\d):(\d\d):(\d\d) (-?\d+) UTC? = .* (\S+) isdst=(\d) gmtoff=(-?\d+)$/', $line, $m)) {
                 continue;
             }
             $state = [(int) $m[9], (int) $m[8], $m[7]];

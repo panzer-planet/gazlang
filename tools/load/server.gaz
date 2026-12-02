@@ -10,7 +10,7 @@
  *   /exit    ends the worker with code 3 and no answer, as a handler's exit() does
  *   /slow    sleeps past any handler_timeout load.php sets, for the 503 and the worker's end
  *
- * The access log is on, as it is by default; load.php sends it to /dev/null.
+ * The access log is on, as it is by default; load.php keeps it with the master's lines in its log.
  */
 
 import "std/http.gaz";

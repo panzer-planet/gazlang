@@ -175,6 +175,9 @@ needs non-blocking sockets and callbacks or coroutines the language doesn't have
       and by `tools/load.php` reloading with a full table under load.
     - The new master says so without waiting (`say_taken()`), so an old master that isn't reading
       (one busy sending its table, or one from before this) can't hold it up.
+    - While the old master has its copy, a close by the new pool doesn't reach the client: a
+      moment, as the word comes back at once, but up to `STOP_GRACE` when the new program is a gaz
+      from before it said so (a downgrade by reload).
     - The old master asks each worker to stop once it waits for a connection
       (`drain_idle_workers()`), starts none again, and exits 0 once they have all ended and
       `SETTLE` (a second) has passed, or kills the rest after `STOP_GRACE`.
