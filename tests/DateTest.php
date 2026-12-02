@@ -45,7 +45,8 @@ class DateTest extends GazLangTestCase
      */
     private static function spans(string $name): array
     {
-        exec('zdump -v -c 1849,2201 '.escapeshellarg(self::ROOT.'/tests/fixtures/zoneinfo/'.$name), $lines);
+        $file = self::ROOT.'/tests/fixtures/zoneinfo/'.$name;
+        exec('zdump -v -c 1849,2201 '.escapeshellarg($file), $lines);
         $spans = [];
         $last = null;
         foreach ($lines as $line) {
@@ -64,7 +65,18 @@ class DateTest extends GazLangTestCase
             $last = $time;
         }
         if ($spans === []) {
-            throw new \RuntimeException("zdump said nothing of {$name}: is it installed?");
+            /*
+             * No line with an offset: some zdumps print nothing, or only the ends of time as
+             * times they can't show, for a zone whose clocks never change (UTC). What it shows now
+             * is then what it always shows, which date says, reading the same file through the C
+             * library. A zdump that isn't there leaves every zone with one span, and the counts
+             * of changes at the test's end fail.
+             */
+            $now = (string) exec('TZ='.escapeshellarg($file)." date '+%z %Z'");
+            if (! preg_match('/^([+-])(\d\d)(\d\d) (\S+)$/', $now, $m)) {
+                throw new \RuntimeException("Neither zdump nor date says what {$name} shows");
+            }
+            $spans[] = [PHP_INT_MIN, ($m[1] === '-' ? -1 : 1) * ((int) $m[2] * 3600 + (int) $m[3] * 60), 0, $m[4]];
         }
 
         return $spans;
