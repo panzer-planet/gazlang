@@ -8,8 +8,9 @@
 // 16 connections with 1000 idle ones in the master's table, and TLS. The check cases fail the
 // run on any wrong answer or error. Numbers depend on the machine, so nothing here is a test;
 // wrk and go must be on the path. On one machine the client shares the cores with the server,
-// so the numbers are a floor, and one wrk thread per four connections keeps it from taking
-// more than it needs.
+// so wrk runs two threads whatever the connections: over TLS, one per four connections (16 at
+// 64) took cores from the workers on six and measured 9000 a second with read errors where two
+// measured 16000 with none.
 
 chdir(dirname(__DIR__));
 
@@ -92,7 +93,7 @@ $hold = function (int $port, int $count, int $seconds): mixed {
 
 // wrk's numbers: requests a second, mean and 99th percentile latency, and errors
 $wrk = function (string $url, int $connections, int $seconds, bool $close): array {
-    $threads = max(1, intdiv($connections, 4));
+    $threads = min(2, $connections);
     $command = ['wrk', '-t', (string) $threads, '-c', (string) $connections, '-d', "{$seconds}s", '--latency', ...($close ? ['-H', 'Connection: close'] : []), $url];
     $output = (string) shell_exec(implode(' ', array_map('escapeshellarg', $command)).' 2>&1');
     preg_match('/Requests\/sec:\s+([\d.]+)/', $output, $rate);
