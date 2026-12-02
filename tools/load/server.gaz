@@ -1,12 +1,14 @@
 /*
  * The server tools/load.php drives with wrk and tools/load/check.go checks under load.
  *
- *   bin/gaz tools/load/server.gaz PORT WORKERS [tls]
+ *   bin/gaz tools/load/server.gaz PORT WORKERS [tls] [max_requests=N] [handler_timeout=N]
  *
  *   /        "ok", the least a handler can do
  *   /echo    the method, the target and the body, each on a line of its own, so a client can tell
  *            its own answer from anyone else's
  *   /app     what a small app does per request: a session read and written, and a JSON body
+ *   /exit    ends the worker with code 3 and no answer, as a handler's exit() does
+ *   /slow    sleeps past any handler_timeout load.php sets, for the 503 and the worker's end
  *
  * The access log is on, as it is by default; load.php sends it to /dev/null.
  */
@@ -16,18 +18,25 @@ import "std/json.gaz";
 
 const SESSION_SECRET = "the load server's session secret";
 const ITEMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const EXIT_CODE = 3;
+const SLOW_SECONDS = 5;
 const TLS = {"certificate" => "tests/fixtures/tls/cert.pem", "key" => "tests/fixtures/tls/server.pem"};
 
 $args = args();
 $port = to_int($args[0] ?? "", null);
 $count = to_int($args[1] ?? "4", null);
 if ($port == null || $count == null) {
-    print_error("Usage: server.gaz PORT [WORKERS] [tls]\n");
+    print_error("Usage: server.gaz PORT [WORKERS] [tls] [max_requests=N] [handler_timeout=N]\n");
     exit(2);
 }
 $options = {"max_body" => 1048576};
-if (($args[2] ?? "") == "tls") {
-    $options["tls"] = TLS;
+foreach (slice($args, 2) as $word) {
+    $parts = split($word, "=");
+    if ($word == "tls") {
+        $options["tls"] = TLS;
+    } else {
+        $options[$parts[0]] = to_int($parts[1]);
+    }
 }
 
 $listener = socket_listen("127.0.0.1", $port);
@@ -36,6 +45,8 @@ http::serve($listener, $request -> match ($request["path"]) {
     "/" => {"body" => "ok\n"},
     "/echo" => {"body" => echo_body($request)},
     "/app" => app($request),
+    "/exit" => exit(EXIT_CODE),
+    "/slow" => slow(),
     default => {"status" => 404, "body" => "no page\n"},
 }, $options);
 
@@ -46,6 +57,12 @@ fn echo_body($request) {
         $target ..= "?" .. $request["query"];
     }
     return $request["method"] .. "\n" .. $target .. "\n" .. $request["body"];
+}
+
+// Longer than the handler_timeout load.php gives the case that asks for it
+fn slow() {
+    sleep(SLOW_SECONDS);
+    return {"body" => "slow\n"};
 }
 
 // A session counted and written back, and a little JSON, as a small app's page would

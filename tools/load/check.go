@@ -11,11 +11,14 @@
 //
 // Two closes are the protocol's, not the server's fault, and are counted apart rather than failed:
 // an idle connection closed just as its next request went out (HTTP/1.1 can't stop a client
-// sending), and pipelined requests behind a response saying Connection: close.
+// sending), and pipelined requests behind a response saying Connection: close. A dial that finds
+// no local port free is this machine's (a port waits in TIME_WAIT after a close) and is counted
+// apart too.
 //
 // -hold N opens N keep-alive connections and keeps them idle in the server's table for the
-// duration, asking each for / every few seconds so the idle timeout doesn't close it, for wrk to
-// measure the server with a full table.
+// duration, each asking for / every few seconds so the idle timeout doesn't close it, for wrk to
+// measure the server with a full table. It says so on standard error as soon as one is closed,
+// since whoever started it may stop it before the duration is up.
 package main
 
 import (
@@ -43,7 +46,7 @@ const (
 	// Over the server's MAX_HEAD (64KB), so the head is refused with a 431
 	bigHeader = 70 * 1024
 	// Under the server's default idle_timeout of 5 seconds
-	holdPing = 4 * time.Second
+	holdPing = 2 * time.Second
 	// How many failures are printed in full
 	shownFailures = 10
 )
@@ -59,9 +62,9 @@ var (
 
 // What a run counted, shared by every connection
 type tally struct {
-	ok, wrong, errors, races, cut, reconnects atomic.Int64
-	mu                                        sync.Mutex
-	shown                                     int
+	ok, wrong, errors, races, cut, reconnects, noPorts atomic.Int64
+	mu                                                 sync.Mutex
+	shown                                              int
 }
 
 func (t *tally) fail(counter *atomic.Int64, format string, args ...any) {
@@ -164,6 +167,12 @@ func (w *runner) run(until time.Time) {
 	for time.Now().Before(until) {
 		if w.client == nil {
 			c, err := dial()
+			if errors.Is(err, syscall.EADDRNOTAVAIL) {
+				// This machine's, not the server's: every local port is in use or still in TIME_WAIT
+				w.t.noPorts.Add(1)
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
 			if err != nil {
 				w.t.fail(&w.t.errors, "dial: %v", err)
 				time.Sleep(100 * time.Millisecond)
@@ -361,13 +370,17 @@ func check() int {
 		t.ok.Load(), seconds, float64(t.ok.Load())/seconds, t.reconnects.Load())
 	fmt.Printf("wrong %d, errors %d; idle-close races %d, pipelined behind a close %d\n",
 		t.wrong.Load(), t.errors.Load(), t.races.Load(), t.cut.Load())
+	if t.noPorts.Load() > 0 {
+		fmt.Printf("%d dials found no local port free\n", t.noPorts.Load())
+	}
 	if t.wrong.Load()+t.errors.Load() > 0 {
 		return 1
 	}
 	return 0
 }
 
-// Holds -hold connections idle, each asking for / every holdPing, until the duration is up
+// Holds -hold connections idle until the duration is up, each asking for / every holdPing on its
+// own, so that how long the others' answers take can't keep one waiting past the idle timeout
 func holdIdle() int {
 	clients := make([]*client, 0, *hold)
 	for range *hold {
@@ -380,26 +393,31 @@ func holdIdle() int {
 	}
 	fmt.Printf("holding %d connections\n", len(clients))
 	until := time.Now().Add(*duration)
-	failed := 0
-	for time.Now().Before(until) {
-		for i, c := range clients {
-			if c == nil {
-				continue
+	var failed atomic.Int64
+	var group sync.WaitGroup
+	for i, c := range clients {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			// Spread over the interval, so the asking is even
+			time.Sleep(holdPing * time.Duration(i) / time.Duration(len(clients)))
+			for time.Now().Before(until) {
+				asked := time.Now()
+				err := c.write([]byte(head("GET", "/")))
+				if err == nil {
+					_, _, err = c.read("GET")
+				}
+				if err != nil {
+					failed.Add(1)
+					fmt.Fprintf(os.Stderr, "FAIL a held connection was closed: %v (%.1fs after it was asked)\n", err, time.Since(asked).Seconds())
+					return
+				}
+				time.Sleep(min(holdPing, time.Until(until)))
 			}
-			if c.write([]byte(head("GET", "/"))) != nil {
-				clients[i] = nil
-				failed++
-				continue
-			}
-			if _, _, err := c.read("GET"); err != nil {
-				clients[i] = nil
-				failed++
-			}
-		}
-		time.Sleep(min(holdPing, time.Until(until)))
+		}()
 	}
-	if failed > 0 {
-		fmt.Fprintf(os.Stderr, "%d held connections were closed\n", failed)
+	group.Wait()
+	if failed.Load() > 0 {
 		return 1
 	}
 	return 0

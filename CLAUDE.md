@@ -127,7 +127,7 @@ composer ci                         # what CI runs, cold: phpstan with no result
 - `tools/`: the PHP scripts that work on the whole project rather than run as tests:
   `progress.php` and `snippets.php` record, `fuzz.php` fuzzes, `coverage.php` measures the C VM's
   coverage, `bench.php` times gaz against PHP and Python on the programs in `tools/bench/`,
-  `load.php` loads `tools/load/server.gaz` with wrk and checks its answers with `tools/load/check.go`, and
+  `load.php` loads `tools/load/server.gaz` with wrk and checks its answers with `tools/load/check.go`, also while workers recycle, die and the master reloads, and
   `unicode.php` writes `vm/unicode_tables.h` from the Unicode Character Database.
   What they build or save goes in `vm/build/` (gitignored).
 - `lib/`: the standard library in GazLang. `examples/`: sample programs that nothing tests
