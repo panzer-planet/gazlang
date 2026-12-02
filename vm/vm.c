@@ -2206,6 +2206,12 @@ static int run_front_end(Job *job, const char *mode, char **text, size_t *len) {
     return exit_code;
 }
 
+/* The bytecode being run, held here too: a worker is a fork of the program's thread alone, so
+   main()'s Job is on a stack no thread of the worker has, where LeakSanitizer doesn't look, and the
+   text would be reported as leaked by every worker unless something else still pointed at it.
+   volatile, so the compiler keeps a store nothing reads. */
+static char *volatile running_text;
+
 /* The job, from its first instruction to its exit code: the thread main() starts */
 static void *run(void *arg) {
     Job *job = arg;
@@ -2248,6 +2254,7 @@ static void *run(void *arg) {
         job->len = len;
     }
     loaded = counted;
+    running_text = job->text;
     program = load(job->text, job->len, job->path);
     if (!program) {
         report(vm_error, v_unset());
