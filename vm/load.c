@@ -2288,10 +2288,8 @@ static char *start_reading(const char *text, size_t len, const char *path) {
     return copy;
 }
 
-Program *load(const char *text, size_t len, const char *path) {
-    char *copy = start_reading(text, len, path);
-    if (setjmp(failed)) return NULL;
-
+/* The whole of a file's reading, which fail() leaves by jumping back to load() */
+__attribute__((noinline)) static Program *read_program(char *copy) {
     Words w;
     char *line = next_line();
     split_words(line ? line : "", &w);
@@ -2396,6 +2394,16 @@ Program *load(const char *text, size_t len, const char *path) {
     free(lines);
     free(copy);
     return prog;
+}
+
+/* Only the jump's landing place, with the reading in a function of its own (noinline, so the
+   compiler can't fold it back in): a local that changes after setjmp() has no certain value after
+   a longjmp(), and gcc warns of every one it finds in the function that calls setjmp(), those of
+   the functions inlined into it included */
+Program *load(const char *text, size_t len, const char *path) {
+    char *copy = start_reading(text, len, path);
+    if (setjmp(failed)) return NULL;
+    return read_program(copy);
 }
 
 /* The files a program is made of, from its bytecode's @ lines: each once, as the loader shows it,
