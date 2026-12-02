@@ -724,8 +724,10 @@ behind them:
     answer depends on `TZ` and the platform.
     - The POSIX TZ rule at a file's end is written out (`Rule`, `Change`), with RFC 8536's hours
       from -167 to 167; files counting leap seconds are refused.
-    - Tests read `tests/fixtures/zoneinfo`, never the machine's; `DateTest` compares with PHP's
-      own database, on zones whose rules the two copies agree on.
+    - Tests read `tests/fixtures/zoneinfo`, never the machine's; `DateTest` compares with what
+      `zdump`, the time zone database's own tool, says those same files hold. Not with PHP's
+      `DateTime`: PHP carries its own copy of the database, which changes with PHP, so the test
+      would fail when a zone's history was revised, with nothing wrong in gaz.
   - **A clock reading that happens twice or never is an error unless the call says**
     (`date::Resolution`, an enum, so a misspelt choice is an error when the program is read): the
     two candidates are the reading at the offsets a day before and after it. `ponytail:` two
